@@ -31,10 +31,11 @@ func TestControlsCounted(t *testing.T) {
 		name, src     string
 		part, docWant string
 	}{
-		// VT in the title, NUL and ESC in the text, SOH in a title
-		// attribute's note; the id, href, CR and form feed are not counted.
+		// NUL and ESC in the text, SOH in a title attribute's note; the
+		// id, href, CR and form feed are not counted, nor VT in the
+		// title, a line end as core's clean reads it.
 		{"a.html", "<title>T\x0bitle</title><p id='x\x01y'>a\x00b\x1bc\fd\r\ne</p><p title='n\x01ote'><a href='/p\x02q'>link</a></p>",
-			"4 control characters with no meaning as text were removed from the text", ""},
+			"3 control characters with no meaning as text were removed from the text", ""},
 		// CommonMark replaces NUL with U+FFFD: only ESC is removed.
 		{"a.md", "# He\x00ad\r\n\r\npara\x1bgraph\f\n", "1 control character with no meaning as text was removed from the text", ""},
 		{"a.txt", "a\x00b\tc\r\n\x0bd\fe\u0085f", "3 control characters with no meaning as text were removed from the text", ""},

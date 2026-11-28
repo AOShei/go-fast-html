@@ -11,6 +11,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/AOShei/go-fast-core"
+	"github.com/AOShei/go-fast-core/blocktext"
 	"github.com/AOShei/go-fast-html/internal/dom"
 )
 
@@ -141,20 +142,6 @@ type walker struct {
 	// longIDs holds the elements whose id was too long to be an anchor,
 	// to count each once.
 	longIDs map[*dom.Node]bool
-	// open holds the styled and linked inline elements being walked, for
-	// their spans: a block that ends inside one (a <p> in a <b>) takes the
-	// part of it read so far, and the next block goes on from its start.
-	open []openSpan
-}
-
-// openSpan is an inline element being walked: the buffer its text goes
-// to, where in it the element's text starts, and its style and link.
-type openSpan struct {
-	buf   *buf
-	start int
-	mark  int // the buffer's openMark at start, for startAt
-	style gofastcore.Style
-	href  string
 }
 
 // newBuf returns a buffer whose dropped control characters are counted
@@ -226,9 +213,9 @@ func (w *walker) element(n *dom.Node) {
 			case "text":
 				// Each text element is placed on its own: keep its words
 				// apart from its neighbours'.
-				w.buf.pending = true
+				w.buf.space()
 				w.inline(n, 0)
-				w.buf.pending = true
+				w.buf.space()
 				return
 			}
 		}
@@ -427,33 +414,27 @@ func (w *walker) inline(n *dom.Node, style gofastcore.Style) {
 	if href != "" {
 		href = cleanRef(href)
 	}
-	start := len(b.b)
-	i := -1
-	if w.cfg.Spans && (style != 0 || href != "") {
-		w.open = append(w.open, openSpan{buf: b, start: start, mark: b.openMark(), style: style, href: href})
-		i = len(w.open) - 1
+	if !w.cfg.Spans || style == 0 && href == "" {
+		w.children(n)
+		b.cover(n.Start, n.End)
+		return
+	}
+	// The builder keeps the spans' starts true, and gives a block that
+	// ends inside n its part, the next block the rest.
+	var styled, linked blocktext.Span
+	if style != 0 {
+		styled = b.t.Open(gofastcore.Span{Style: style})
+	}
+	if href != "" {
+		linked = b.t.Open(gofastcore.Span{Href: href})
 	}
 	w.children(n)
 	b.cover(n.Start, n.End)
-	if i < 0 {
-		return
-	}
-	start = b.startAt(w.open[i].start, w.open[i].mark) // 0 if a block ended inside n
-	w.open = w.open[:i]
-	b.addSpans(start, style, href)
-}
-
-// addSpans adds the spans of an inline element whose text starts at start
-// and runs to the end of the buffer.
-func (b *buf) addSpans(start int, style gofastcore.Style, href string) {
-	if len(b.b) <= start {
-		return
-	}
 	if style != 0 {
-		b.spans = append(b.spans, gofastcore.Span{Start: start, End: len(b.b), Style: style})
+		b.t.Close(styled)
 	}
 	if href != "" {
-		b.spans = append(b.spans, gofastcore.Span{Start: start, End: len(b.b), Href: href})
+		b.t.Close(linked)
 	}
 }
 
@@ -482,14 +463,6 @@ func (w *walker) flush() {
 	if w.cell > 0 {
 		w.buf.softBreak()
 		return
-	}
-	// The inline elements the block ends inside: their part in it, and
-	// the rest in the next block, from its start.
-	for i := range w.open {
-		if o := &w.open[i]; o.buf == w.buf {
-			w.buf.addSpans(w.buf.startAt(o.start, o.mark), o.style, o.href)
-			o.start, o.mark = 0, 0
-		}
 	}
 	text, display, spans := w.buf.finish()
 	if text != "" {
@@ -549,7 +522,7 @@ func (w *walker) emitPending() {
 // later queues a block to follow the block being read, or emits it now
 // when there is none.
 func (w *walker) later(b gofastcore.Block) {
-	if w.cell == 0 && len(w.buf.b) == 0 {
+	if w.cell == 0 && w.buf.empty() {
 		w.emit(b)
 		return
 	}
@@ -785,7 +758,7 @@ func (w *walker) verbatim(n *dom.Node) {
 		case dom.ElementNode:
 			w.activeAttrs(c)
 			if c.Name == "br" {
-				w.buf.b = append(w.buf.b, '\n')
+				w.buf.add("\n", dom.Pre, 0, true)
 				continue
 			}
 			if c.Name == "img" {
@@ -802,20 +775,21 @@ func (w *walker) verbatim(n *dom.Node) {
 // verbatimText returns code text as it stands; only a text of nothing
 // but white space is dropped.
 func (b *buf) verbatimText() (string, gofastcore.Display, []gofastcore.Span) {
-	if isBlank(b.b) {
+	text, spans, display := b.t.Finish()
+	if isBlank(text) {
 		return "", 0, nil
 	}
 	// The line ending that ends the last line is not shown as a line of
 	// its own (a browser draws <pre>x\n</pre> as one line), and Markdown
 	// code ends with one.
-	if n := len(b.b); b.b[n-1] == '\n' {
-		b.b = b.b[:n-1]
-		b.clip()
+	if n := len(text); text[n-1] == '\n' {
+		text = text[:n-1]
+		spans = gofastcore.AppendSpansIn(spans[:0], spans, 0, n-1, text)
+		if len(spans) == 0 {
+			spans = nil
+		}
 	}
-	text := b.b
-	var spans []gofastcore.Span
-	h := b.displaySpans(0, len(text), &spans)
-	return string(text), h, spans
+	return text, display, spans
 }
 
 func (w *walker) script(n *dom.Node) {
@@ -904,15 +878,15 @@ func (w *walker) input(n *dom.Node) {
 	case "submit", "button", "reset":
 		// The value is the button's label, shown where it stands.
 		if v, ok := n.Attr("value"); ok {
-			w.buf.pending = true
+			w.buf.space()
 			w.buf.add(v, dom.Normal, n.Display, false)
-			w.buf.pending = true
+			w.buf.space()
 		}
 		return
 	case "checkbox":
 		// A checkbox that begins a list item makes it a task: whether it
 		// is checked goes to the item's Attrs["checked"].
-		if w.li != nil && !w.li.used && w.cell == 0 && isBlank(w.buf.b) {
+		if w.li != nil && !w.li.used && w.cell == 0 && w.buf.empty() {
 			w.li.checked = "false"
 			if _, on := n.Attr("checked"); on {
 				w.li.checked = "true"

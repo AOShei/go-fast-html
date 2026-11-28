@@ -1,5 +1,38 @@
 # Changelog
 
+## v0.8.0
+
+Pins go-fast-core v0.1.21 (after v0.1.18).
+
+- **The text of a block is built by core's `blocktext`,** in place of this
+  library's own buffer. It collapses white space as CSS asks (`Collapse`,
+  `Keep` for `pre`, `KeepLineEnds` for `pre-line`), keeps the spans of
+  inline elements true through line breaks (the bug v0.7.5 fixed here and
+  go-fast-xml fixed in its own builder cannot come back), cleans the text
+  and places display reasons. Code is read through it too, verbatim, as
+  before.
+- **What changes in the output,** the builder's rules, the same in every
+  library that uses it. Over the corpus with spans on, 35 of 10,313 dev
+  files change (and 11 of 3,414 held-out files):
+  - **A span covers no white space at its ends** (26 files): a link that
+    ended in a line break covered `"3 Supporting apps\n"`, now
+    `"3 Supporting apps"`.
+  - **Spans come in the order their elements close,** display spans among
+    style and link spans; before, display spans came first.
+  - **Two hidden runs with a shown space between them stay two spans,**
+    where this library merged them over the space.
+  - **Line tabulation, next line (U+0085) and the line and paragraph
+    separators (U+2028, U+2029) are line ends,** as core's `clean` reads
+    them: collapsed with other white space, or kept as line feeds. Before,
+    vertical tab and next line were removed (and counted) and the
+    separators kept as written. In text read as HTML only; plain text,
+    CSV, JSON and YAML are read as before.
+  - **No space is added after white space kept as written** (the end of a
+    `pre` in a table cell kept eight spaces and gained a ninth).
+- **Speed,** in instructions against v0.7.5, one thread: -0.7 % over the
+  129 HTML, MHTML and Markdown dev files, -0.3 % over the 404 dev files
+  with JSON, YAML and subtitles.
+
 ## v0.7.5
 
 - **Spans after a line break that takes white space.** Under CSS
