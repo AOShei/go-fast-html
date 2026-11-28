@@ -1,5 +1,19 @@
 # Changelog
 
+## v0.7.5
+
+- **Spans after a line break that takes white space.** Under CSS
+  `white-space: pre` or `pre-wrap`, white space is in the text when an
+  inline element opens after it. A `<br>` then takes that white space
+  off, and the element's span kept the start it had recorded, past the
+  text that was left. The span started late, inside a character (which
+  `Validate` refuses) or a character or more into the element's text
+  (which nothing caught). The start is now where the break left the
+  text. Found by a survey of the libraries' span arithmetic, after
+  go-fast-xml found the same bug in its own builder. Only output with
+  spans on (`-spans`) can change; over the corpus, with spans on, no file
+  changes.
+
 ## v0.7.4
 
 Pins go-fast-core v0.1.18 (after v0.1.13).

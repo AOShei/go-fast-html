@@ -30,6 +30,11 @@ type buf struct {
 	// controls, when set, counts the control characters add drops:
 	// those with no meaning as text, not white space, line ends or tabs.
 	controls *int
+	// clips holds the length the text was cut back to each time a line
+	// break took white space from its end, for the inline elements still
+	// open: an element whose text started past such a cut starts at it
+	// (startAt).
+	clips []int
 }
 
 func newBuf() *buf { return &buf{start: -1} }
@@ -45,6 +50,7 @@ func (b *buf) reset() {
 	b.b = b.b[:0]
 	b.runs = b.runs[:0]
 	b.spans = b.spans[:0]
+	b.clips = b.clips[:0]
 	b.pending = false
 	b.start, b.end = -1, 0
 	b.anchor, b.href = "", ""
@@ -109,16 +115,33 @@ func (b *buf) softBreak() {
 	b.pending = false
 }
 
-// clip keeps runs and spans within the text after it was shortened.
+// clip keeps runs and spans within the text after it was shortened, and
+// notes the new length for the inline elements still open (startAt).
 func (b *buf) clip() {
 	n := len(b.b)
 	for i := len(b.runs) - 1; i >= 0 && b.runs[i].end > n; i-- {
-		b.runs[i].end = n
+		b.runs[i].start, b.runs[i].end = min(b.runs[i].start, n), n
 	}
 	// Spans are added as their elements end, so in order of End.
 	for i := len(b.spans) - 1; i >= 0 && b.spans[i].End > n; i-- {
-		b.spans[i].End = n
+		b.spans[i].Start, b.spans[i].End = min(b.spans[i].Start, n), n
 	}
+	b.clips = append(b.clips, n)
+}
+
+// openMark returns what an inline element whose text starts now records, for
+// startAt.
+func (b *buf) openMark() int { return len(b.clips) }
+
+// startAt returns where the text of an inline element starts that
+// recorded start and mark when it opened: start, or a cut since then
+// that took the text back before it. Text written after a cut goes after
+// it, so the element's text starts at the shortest such cut.
+func (b *buf) startAt(start, mark int) int {
+	for _, n := range b.clips[min(mark, len(b.clips)):] {
+		start = min(start, n)
+	}
+	return start
 }
 
 // add appends text in the given white-space mode with its declared

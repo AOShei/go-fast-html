@@ -152,6 +152,7 @@ type walker struct {
 type openSpan struct {
 	buf   *buf
 	start int
+	mark  int // the buffer's openMark at start, for startAt
 	style gofastcore.Style
 	href  string
 }
@@ -429,7 +430,7 @@ func (w *walker) inline(n *dom.Node, style gofastcore.Style) {
 	start := len(b.b)
 	i := -1
 	if w.cfg.Spans && (style != 0 || href != "") {
-		w.open = append(w.open, openSpan{buf: b, start: start, style: style, href: href})
+		w.open = append(w.open, openSpan{buf: b, start: start, mark: b.openMark(), style: style, href: href})
 		i = len(w.open) - 1
 	}
 	w.children(n)
@@ -437,7 +438,7 @@ func (w *walker) inline(n *dom.Node, style gofastcore.Style) {
 	if i < 0 {
 		return
 	}
-	start = w.open[i].start // 0 if a block ended inside n
+	start = b.startAt(w.open[i].start, w.open[i].mark) // 0 if a block ended inside n
 	w.open = w.open[:i]
 	b.addSpans(start, style, href)
 }
@@ -486,8 +487,8 @@ func (w *walker) flush() {
 	// the rest in the next block, from its start.
 	for i := range w.open {
 		if o := &w.open[i]; o.buf == w.buf {
-			w.buf.addSpans(o.start, o.style, o.href)
-			o.start = 0
+			w.buf.addSpans(w.buf.startAt(o.start, o.mark), o.style, o.href)
+			o.start, o.mark = 0, 0
 		}
 	}
 	text, display, spans := w.buf.finish()
