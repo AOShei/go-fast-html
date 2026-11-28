@@ -444,8 +444,8 @@ func TestSubtitleCancel(t *testing.T) {
 }
 
 // FuzzSubtitles reads arbitrary input as SubRip and as WebVTT under small
-// limits: it never panics, the document passes Validate, and every Loc is
-// inside the input.
+// limits: it never panics, the document passes Validate, every Loc is
+// inside the input, and no span has white space at an end.
 //
 //	go test -run XXX -fuzz FuzzSubtitles -fuzztime 20s -fuzzminimizetime 0s
 func FuzzSubtitles(f *testing.F) {
@@ -454,6 +454,7 @@ func FuzzSubtitles(f *testing.F) {
 		"WEBVTT x\nKind: captions\nLanguage: en\n\nSTYLE\n::cue{}\n\nREGION\nid:a\n\nNOTE n\n\nid\n00:01.000 --> 00:02.000 line:0\n<v A>x &amp;<ruby>y<rt>z</rt></ruby><00:01.5>\n",
 		"\xFF\xFE1\x00\n\x00",
 		"\xEF\xBB\xBF\xEF\xAC\x81<i>\r\r-->\r",
+		"WEBVTT\n\n00:01.000 --> 00:02.000\na<b>\tb </b><i>c\n</i>d\n",
 	} {
 		f.Add([]byte(s))
 	}
@@ -482,6 +483,11 @@ func FuzzSubtitles(f *testing.F) {
 					for _, blk := range p.Blocks {
 						if blk.Loc.Offset < 0 || blk.Loc.Length < 0 || blk.Loc.Offset+blk.Loc.Length > int64(len(b)) {
 							t.Fatalf("%s %d: Loc outside the input: %s", format, i, brief(blk))
+						}
+						for _, sp := range blk.Spans {
+							if s := blk.Text[sp.Start:sp.End]; strings.Trim(s, " \t\n") != s {
+								t.Fatalf("%s %d: span %q has white space at an end: %s", format, i, s, brief(blk))
+							}
 						}
 					}
 				}
