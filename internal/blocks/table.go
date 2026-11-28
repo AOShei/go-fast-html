@@ -235,9 +235,9 @@ func (w *walker) flatTable(rows []tableRow, captions, other []*dom.Node) {
 	}
 	for _, r := range rows {
 		for _, td := range r.cells {
-			w.buf.pending = true
+			w.buf.space()
 			w.children(td)
-			w.buf.pending = true
+			w.buf.space()
 		}
 		w.buf.softBreak()
 	}
