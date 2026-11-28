@@ -644,8 +644,11 @@ func (w *builder) finish() (string, []gofastcore.Span, bool) {
 	var spans []gofastcore.Span
 	for _, sp := range w.spans {
 		s, e := max(sp.Start, lead), min(sp.End, end)
-		for s < e && (b[s] == ' ' || b[s] == '\n') {
+		for s < e && (b[s] == ' ' || b[s] == '\t' || b[s] == '\n') {
 			s++
+		}
+		for e > s && (b[e-1] == ' ' || b[e-1] == '\t' || b[e-1] == '\n') {
+			e--
 		}
 		if s >= e {
 			continue
