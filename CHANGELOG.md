@@ -1,5 +1,18 @@
 # Changelog
 
+## v0.8.1
+
+Pins go-fast-core v0.1.23 (after v0.1.21).
+
+- **Spans that say the same, a space apart, are one span,** core's
+  `blocktext` rule from v0.1.23: a span with the same style, link and
+  display reasons as the last, with only white space between them,
+  extends it over that white space. Over the corpus with spans on,
+  against v0.8.0, the spans of 75 of 10,313 dev files change (and 34 of
+  3,414 held-out files), and nothing else: in each block that changes,
+  the same text is covered in fewer spans. Two hidden runs with a shown
+  space between them are one span again, as in v0.7.5.
+
 ## v0.8.0
 
 Pins go-fast-core v0.1.21 (after v0.1.18).
