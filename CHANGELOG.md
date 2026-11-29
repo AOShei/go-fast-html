@@ -2,7 +2,7 @@
 
 ## v0.8.3
 
-Pins go-fast-core v0.1.26 (after v0.1.24).
+Pins go-fast-core v0.1.27 (after v0.1.24).
 
 - **A hidden passage's span gives the text the page shows** (core
   v0.1.26). The span covers the white space the page loses with the
@@ -19,7 +19,9 @@ Pins go-fast-core v0.1.26 (after v0.1.24).
   block hidden: the line end is taken off code, and the span over it,
   which the new rule keeps, went with it while its reason stayed on the
   block. No corpus file had one.
-- **Core v0.1.25** (`Builder.Pos`) changes nothing here.
+- **Core v0.1.25** (`Builder.Pos`) changes nothing here, nor does
+  **v0.1.27**, which only makes v0.1.26's builder faster: with it the
+  output is the same, file for file.
 - Over the corpus with spans on, against v0.8.2: 18 of 10,313 dev files
   change (and 4 of 3,414 held-out files), in spans only. Four are web
   pages (bundesregierung.de as HTML and as MHTML, go.dev, GOV.UK) whose
@@ -28,9 +30,13 @@ Pins go-fast-core v0.1.26 (after v0.1.24).
   is the same. Fourteen are XML files read as HTML (feeds, DILA, PubMed,
   NewsML), where an italic, superscript or link ended with a no-break
   space.
-- Speed, by CPU in one process over the 14 HTML and MHTML dev files that
-  have hidden content: about 3 % more, the second text core builds for a
-  block with a hidden passage; over all 67, within the noise.
+- Speed, in instructions per input byte through the hardware counter,
+  one thread, spans on, against v0.8.2, over the 67 HTML and MHTML dev
+  files: 0.6 % more (21.02 against 20.90); 0.5 % on the 53 with no
+  hidden content, the cost of core's rule for white space at the ends of
+  styles and links; 0.7 % on the 14 with hidden content, where core also
+  builds the text shown. A page that reopens 64 formatting elements in
+  every paragraph (`TestWorstCase`): 10.5 % more (3,809 against 3,448).
 
 ## v0.8.2
 
