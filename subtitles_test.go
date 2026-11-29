@@ -128,6 +128,14 @@ func TestSubtitleBlocks(t *testing.T) {
 			// As the spec's tree has it, </b> does not close the open
 			// <i>, and is ignored: the bold runs to the end.
 			want: []string{`paragraph "abcd" @8+45 {end=00:00:02.000 start=00:00:01.000} [0,2)italic [3,4)underline [0,4)bold`}},
+		// A span covers no white space at its ends: not the space before
+		// its end tag, not a line end, not a tab after its start tag.
+		{name: "srt span ending in a space", format: "srt", spans: true,
+			src:  "1\n00:00:01,000 --> 00:00:02,000\n<b>This is a </b>test\n",
+			want: []string{`paragraph "This is a test" @0+53 #1 {end=00:00:02.000 start=00:00:01.000} [0,9)bold`}},
+		{name: "vtt span over a line end, span after a tab", format: "vtt", spans: true,
+			src:  "WEBVTT\n\n00:01.000 --> 00:02.000\nwe <i>talk about\n</i>it a<b>\tbold</b>\n",
+			want: []string{`paragraph "we talk about\nit a\tbold" @8+61 {end=00:00:02.000 start=00:00:01.000} [3,13)italic [19,23)bold`}},
 		{name: "vtt unknown tag and lone <", format: "vtt",
 			src:  "WEBVTT\n\n00:01.000 --> 00:02.000\n<x>a</x> < b\n",
 			want: []string{`paragraph "a < b" @8+36 {end=00:00:02.000 start=00:00:01.000}`}},
@@ -436,8 +444,8 @@ func TestSubtitleCancel(t *testing.T) {
 }
 
 // FuzzSubtitles reads arbitrary input as SubRip and as WebVTT under small
-// limits: it never panics, the document passes Validate, and every Loc is
-// inside the input.
+// limits: it never panics, the document passes Validate, every Loc is
+// inside the input, and no span has white space at an end.
 //
 //	go test -run XXX -fuzz FuzzSubtitles -fuzztime 20s -fuzzminimizetime 0s
 func FuzzSubtitles(f *testing.F) {
@@ -446,6 +454,7 @@ func FuzzSubtitles(f *testing.F) {
 		"WEBVTT x\nKind: captions\nLanguage: en\n\nSTYLE\n::cue{}\n\nREGION\nid:a\n\nNOTE n\n\nid\n00:01.000 --> 00:02.000 line:0\n<v A>x &amp;<ruby>y<rt>z</rt></ruby><00:01.5>\n",
 		"\xFF\xFE1\x00\n\x00",
 		"\xEF\xBB\xBF\xEF\xAC\x81<i>\r\r-->\r",
+		"WEBVTT\n\n00:01.000 --> 00:02.000\na<b>\tb </b><i>c\n</i>d\n",
 	} {
 		f.Add([]byte(s))
 	}
@@ -474,6 +483,11 @@ func FuzzSubtitles(f *testing.F) {
 					for _, blk := range p.Blocks {
 						if blk.Loc.Offset < 0 || blk.Loc.Length < 0 || blk.Loc.Offset+blk.Loc.Length > int64(len(b)) {
 							t.Fatalf("%s %d: Loc outside the input: %s", format, i, brief(blk))
+						}
+						for _, sp := range blk.Spans {
+							if s := blk.Text[sp.Start:sp.End]; strings.Trim(s, " \t\n") != s {
+								t.Fatalf("%s %d: span %q has white space at an end: %s", format, i, s, brief(blk))
+							}
 						}
 					}
 				}

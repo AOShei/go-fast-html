@@ -10,6 +10,9 @@ import (
 	"unicode/utf8"
 
 	"github.com/AOShei/go-fast-core"
+	"github.com/AOShei/go-fast-core/blocktext"
+	"github.com/AOShei/go-fast-core/charset"
+	"github.com/AOShei/go-fast-core/clean"
 	"github.com/AOShei/go-fast-core/entity"
 	"github.com/AOShei/go-fast-html/internal/blocks"
 )
@@ -207,6 +210,7 @@ func SRT(ctx context.Context, src []byte, yield func(*Item) bool) error {
 		ctrl    int
 		over    bool // lines past MaxText left out of body
 	)
+	b := newBuilder()
 	flush := func() bool {
 		if cur == nil {
 			return true
@@ -216,16 +220,15 @@ func SRT(ctx context.Context, src []byte, yield func(*Item) bool) error {
 		if it.Kind == Stray && !hasText {
 			return true
 		}
-		b := newBuilder()
 		if it.Kind == Cue {
 			srtText(body, b)
 		} else {
-			b.str(body)
+			b.text(body)
 		}
+		it.Controls = ctrl + b.controls()
+		it.Replaced = b.replaced
 		it.Text, it.Spans, it.Cut = b.finish()
 		it.Cut = it.Cut || over
-		it.Controls = ctrl + b.controls
-		it.Replaced = b.replaced
 		body, hasText, blank, ctrl, over = body[:0], false, false, 0, false
 		return yield(it)
 	}
@@ -357,6 +360,7 @@ func VTT(ctx context.Context, src []byte, maxDepth int, yield func(*Item) bool) 
 	}
 	var body []byte
 	ctrl := 0 // of blank lines, counted with the next item
+	b := newBuilder()
 	for {
 		l, ok := r.next()
 		if !ok {
@@ -409,7 +413,6 @@ func VTT(ctx context.Context, src []byte, maxDepth int, yield func(*Item) bool) 
 				it.End = n.end
 			}
 		}
-		b := newBuilder()
 		if t != nil {
 			it.Kind = Cue
 			it.Begin, it.Finish, it.Settings, it.TimingOK = timing(t.text)
@@ -424,7 +427,7 @@ func VTT(ctx context.Context, src []byte, maxDepth int, yield func(*Item) bool) 
 			switch {
 			case keyword(first, "NOTE", false):
 				it.Kind = Note
-				b.str(body[4:])
+				b.text(body[4:])
 			case keyword(first, "STYLE", true):
 				it.Kind = Style
 				b.verbatim(body[len(first):])
@@ -437,13 +440,13 @@ func VTT(ctx context.Context, src []byte, maxDepth int, yield func(*Item) bool) 
 				continue
 			default:
 				it.Kind = Stray
-				b.str(body)
+				b.text(body)
 			}
 		}
+		it.Controls = ctrl + b.controls()
+		it.Replaced = b.replaced
 		it.Text, it.Spans, it.Cut = b.finish()
 		it.Cut = it.Cut || over
-		it.Controls = ctrl + b.controls
-		it.Replaced = b.replaced
 		ctrl = 0
 		if !yield(it) {
 			return h, nil
@@ -565,95 +568,74 @@ func digits(b []byte) bool {
 	return true
 }
 
-// builder makes the text of an item and its spans.
+// builder makes the text of an item and its spans, with core's
+// blocktext.Builder: white space kept as written (a line's trailing white
+// space is already left out), ligatures written as letters, control
+// characters dropped and counted, spans opened and closed around their
+// text, the text cut at MaxText. One builder serves the items of a file.
 type builder struct {
-	b        []byte
-	spans    []gofastcore.Span
+	t        blocktext.Builder
 	cut      bool
-	controls int
-	replaced int  // character references read as U+FFFD
-	verb     bool // verbatim: ligatures kept, nothing trimmed but line ends
+	removed  int // t.Removed when the item began
+	replaced int // character references read as U+FFFD
 }
 
-func newBuilder() *builder { return &builder{} }
+func newBuilder() *builder {
+	w := &builder{}
+	w.reset()
+	return w
+}
 
-// add appends a character: a control character but tab and line feed is
-// dropped and counted, a ligature written as its letters.
+// reset readies the builder for the next item, after finish.
+func (w *builder) reset() {
+	w.cut, w.removed, w.replaced = false, w.t.Removed, 0
+	w.t.Flags, w.t.KeepIndent = clean.Ligatures, false
+}
+
+// controls returns the control characters dropped from the item's text.
+func (w *builder) controls() int { return w.t.Removed - w.removed }
+
+// text appends text that has no markup, up to MaxText.
+func (w *builder) text(p []byte) {
+	if w.cut || len(p) == 0 {
+		return
+	}
+	if room := MaxText - w.t.Len(); len(p) > room {
+		p = charset.CutUTF8(p, room)
+		w.cut = true
+	}
+	w.t.Append(p, blocktext.Keep)
+}
+
+// add appends a character.
 func (w *builder) add(r rune) {
 	if w.cut {
 		return
 	}
-	if r != '\t' && r != '\n' && unicode.IsControl(r) {
-		w.controls++
-		return
-	}
-	if len(w.b) >= MaxText {
+	if w.t.Len() >= MaxText {
 		w.cut = true
 		return
 	}
-	if l := gofastcore.Ligature(r); l != "" && !w.verb {
-		w.b = append(w.b, l...)
-		return
-	}
-	w.b = utf8.AppendRune(w.b, r)
+	w.t.AppendRune(r, blocktext.Keep)
 }
 
-// str appends text that has no markup.
-func (w *builder) str(p []byte) {
-	for len(p) > 0 && !w.cut {
-		if c := p[0]; c < utf8.RuneSelf {
-			w.add(rune(c))
-			p = p[1:]
-			continue
-		}
-		r, n := utf8.DecodeRune(p)
-		w.add(r)
-		p = p[n:]
-	}
-}
-
-// verbatim appends code: as it is, ligatures kept.
+// verbatim appends code: as it is, ligatures kept, its indentation kept
+// but not the line ends before it.
 func (w *builder) verbatim(p []byte) {
-	w.verb = true
-	w.str(p)
+	w.t.Flags, w.t.KeepIndent = clean.Verbatim, true
+	w.text(bytes.TrimLeft(p, "\n"))
 }
 
-func (w *builder) span(start int, s gofastcore.Style) {
-	if s != 0 && start < len(w.b) {
-		w.spans = append(w.spans, gofastcore.Span{Start: start, End: len(w.b), Style: s})
-	}
-}
-
-// finish returns the text trimmed, the spans moved to it.
+// finish returns the item's text, trimmed, its spans, and whether it was
+// cut, and readies the builder for the next item.
 func (w *builder) finish() (string, []gofastcore.Span, bool) {
-	b := w.b
-	if w.verb {
-		for len(b) > 0 && (b[0] == '\n' || b[0] == '\r') {
-			b = b[1:]
-		}
-		if len(bytes.TrimSpace(b)) == 0 {
-			return "", nil, w.cut
-		}
-		return string(bytes.TrimRight(b, " \t\n")), nil, w.cut
+	text, spans, _ := w.t.Finish()
+	if len(spans) == 0 {
+		spans = nil
 	}
-	lead := len(b) - len(bytes.TrimLeftFunc(b, unicode.IsSpace))
-	end := len(bytes.TrimRightFunc(b, unicode.IsSpace))
-	if end <= lead {
-		return "", nil, w.cut
-	}
-	var spans []gofastcore.Span
-	for _, sp := range w.spans {
-		s, e := max(sp.Start, lead), min(sp.End, end)
-		for s < e && (b[s] == ' ' || b[s] == '\n') {
-			s++
-		}
-		if s >= e {
-			continue
-		}
-		sp.Start, sp.End = s-lead, e-lead
-		spans = append(spans, sp)
-	}
-	return string(b[lead:end]), spans, w.cut
+	cut := w.cut
+	w.reset()
+	return text, spans, cut
 }
 
 // srtText appends SubRip cue text without its markup: <b> <i> <u> <font
@@ -661,22 +643,21 @@ func (w *builder) finish() (string, []gofastcore.Span, bool) {
 // {\...}. Any other "<" or "{" is text.
 func srtText(s []byte, w *builder) {
 	var depth [3]int
-	var start [3]int
+	var open [3]blocktext.Span
 	styles := [3]gofastcore.Style{gofastcore.StyleBold, gofastcore.StyleItalic, gofastcore.StyleUnderline}
 	var none unclosed
 	for i := 0; i < len(s) && !w.cut; {
-		c := s[i]
-		if c == '<' || c == '{' {
+		if c := s[i]; c == '<' || c == '{' {
 			if k, end, n := srtTag(s[i:], &none); n > 0 {
 				if k >= 0 {
 					if !end {
 						if depth[k] == 0 {
-							start[k] = len(w.b)
+							open[k] = w.t.Open(gofastcore.Span{Style: styles[k]})
 						}
 						depth[k]++
 					} else if depth[k] > 0 {
 						if depth[k]--; depth[k] == 0 {
-							w.span(start[k], styles[k])
+							w.t.Close(open[k])
 						}
 					}
 				}
@@ -684,18 +665,17 @@ func srtText(s []byte, w *builder) {
 				continue
 			}
 		}
-		if c < utf8.RuneSelf {
-			w.add(rune(c))
-			i++
-			continue
+		// Text up to the next "<" or "{", which may begin markup.
+		j := i + 1
+		for j < len(s) && s[j] != '<' && s[j] != '{' {
+			j++
 		}
-		r, n := utf8.DecodeRune(s[i:])
-		w.add(r)
-		i += n
+		w.text(s[i:j])
+		i = j
 	}
 	for k := range depth {
 		if depth[k] > 0 {
-			w.span(start[k], styles[k])
+			w.t.Close(open[k])
 		}
 	}
 }
@@ -763,9 +743,9 @@ func srtTag(s []byte, none *unclosed) (k int, end bool, n int) {
 // as many end tags, are ignored, and it returns true.
 func vttText(s []byte, w *builder, voices *[]string, maxDepth int) (deep bool) {
 	type open struct {
-		name  string
-		style gofastcore.Style
-		start int
+		name string
+		span blocktext.Span
+		has  bool // a span is open: the tag gives a style
 	}
 	var stack []open
 	skipped := 0  // start tags past maxDepth not yet ended
@@ -775,7 +755,9 @@ func vttText(s []byte, w *builder, voices *[]string, maxDepth int) (deep bool) {
 	pop := func() {
 		o := stack[len(stack)-1]
 		stack = stack[:len(stack)-1]
-		w.span(o.start, o.style)
+		if o.has {
+			w.t.Close(o.span)
+		}
 	}
 	for i := 0; i < len(s) && !w.cut; {
 		c := s[i]
@@ -859,17 +841,21 @@ func vttText(s []byte, w *builder, voices *[]string, maxDepth int) (deep bool) {
 				deep = true
 				continue
 			}
-			stack = append(stack, open{name, st, len(w.b)})
+			o := open{name: name}
+			if st != 0 {
+				o.span, o.has = w.t.Open(gofastcore.Span{Style: st}), true
+			}
+			stack = append(stack, o)
 			continue
 		}
-		if c < utf8.RuneSelf {
-			w.add(rune(c))
-			i++
-			continue
+		// Text up to the next reference or tag ("<" is text once no ">"
+		// is left).
+		j := i + 1
+		for j < len(s) && s[j] != '&' && (noGT || s[j] != '<') {
+			j++
 		}
-		r, n := utf8.DecodeRune(s[i:])
-		w.add(r)
-		i += n
+		w.text(s[i:j])
+		i = j
 	}
 	for len(stack) > 0 {
 		pop()
@@ -897,15 +883,14 @@ func annotation(t []byte) (string, int) {
 		return "", 0
 	}
 	b := newBuilder()
+	replaced := 0
 	for _, f := range bytes.Fields(t[i:]) {
-		if len(b.b) > 0 {
-			b.add(' ')
-		}
+		b.t.Space()
 		for len(f) > 0 {
 			if f[0] == '&' {
 				if r, n, bad := reference(f); n > 0 {
 					if bad {
-						b.replaced++
+						replaced++
 					}
 					for _, x := range r {
 						b.add(x)
@@ -914,13 +899,16 @@ func annotation(t []byte) (string, int) {
 					continue
 				}
 			}
-			r, n := utf8.DecodeRune(f)
-			b.add(r)
-			f = f[n:]
+			j := len(f)
+			if k := bytes.IndexByte(f[1:], '&'); k >= 0 {
+				j = 1 + k
+			}
+			b.text(f[:j])
+			f = f[j:]
 		}
 	}
 	s, _, _ := b.finish()
-	return s, b.replaced
+	return s, replaced
 }
 
 // reference reads the character reference at the start of s, which

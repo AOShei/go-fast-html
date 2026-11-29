@@ -1,5 +1,33 @@
 # Changelog
 
+## v0.8.2
+
+Pins go-fast-core v0.1.24 (after v0.1.23).
+
+- **Subtitle spans cover no white space at their ends.** SubRip and
+  WebVTT text has its own reader, which trimmed spaces and line feeds at
+  a span's start only: a bold "This is a " kept its space, and an italic
+  that ended after a line end kept the line feed (4 of 10,313 dev files,
+  all WebVTT).
+- **Subtitle text is built by core's `blocktext`,** as HTML's is: white
+  space kept as written (`Keep`), spans opened and closed
+  around their text, ligatures written as letters, control characters
+  removed and counted. What changes, the builder's rules: spans of the
+  same style with only white space between them are one (3 of the 4 dev
+  files above: a bold "This is a" and "test subtitle" split by a
+  timestamp tag are one span), and the line and paragraph separators
+  (U+2028, U+2029) are line feeds (2 dev files).
+- **Core v0.1.24:** a span opened before a tab kept as written (CSS `pre`,
+  subtitles) no longer covers the tab. No dev file had one. The rest of
+  v0.1.24 (`Cut`, `AppendClean`, `hidden.Settle` taking spans in any
+  order) changes nothing here: built on core with the tab fix alone and
+  on v0.1.24, this release gives the same output for every corpus file.
+- Over the corpus with spans on, against v0.8.1: 6 of 10,313 dev files
+  change, all WebVTT, and no held-out file; nothing else changes (no
+  block, warning or count). Speed over the 140 subtitle dev files, one
+  thread: 10.2 % fewer instructions, 2.9 % more cycles (more branch and
+  instruction-cache misses). Other formats do not change.
+
 ## v0.8.1
 
 Pins go-fast-core v0.1.23 (after v0.1.21).
