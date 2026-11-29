@@ -37,7 +37,9 @@ func TestBufCollapse(t *testing.T) {
 	if text != "a b c\n  d\nex\ny z" {
 		t.Errorf("text %q", text)
 	}
-	if h != gofastcore.DisplayNoInk || len(spans) != 1 || text[spans[0].Start:spans[0].End] != "c" {
+	// The no-ink span covers the space before "c": without "c", the line
+	// break after it would take that space.
+	if h != gofastcore.DisplayNoInk || len(spans) != 1 || text[spans[0].Start:spans[0].End] != " c" {
 		t.Errorf("display %s spans %+v", h, spans)
 	}
 }

@@ -113,6 +113,9 @@ func TestDeclaredDisplay(t *testing.T) {
 		{"<img hidden alt=x src=a.png>", `image{hidden}"x"`},
 		{"<table><tr><td>a<td hidden>b</table>", `table{hidden}[["a" "b"]]`},
 		{"<p hidden style='opacity:0'>a</p>", `paragraph{hidden+no_ink}"a"`},
+		// A hidden line end that ends code goes with the line end: the
+		// code is not hidden.
+		{"<pre>code<span hidden>\n</span></pre>", `code"code"`},
 	} {
 		doc := extract(t, c.in, nil)
 		if got := show(doc); got != c.want {
@@ -120,10 +123,13 @@ func TestDeclaredDisplay(t *testing.T) {
 		}
 		noRemovedWarnings(t, c.in, doc)
 	}
-	// A paragraph with a hidden passage has a span over the passage.
+	// A paragraph with a hidden passage has a span over the passage, and
+	// over the space after it: a browser collapses the spaces either side
+	// of the passage into one when it is not shown, so taking the span
+	// out gives the text the page shows.
 	doc := extract(t, "<p>Visible one. <span hidden>Hidden.</span> Visible two.</p>", nil)
 	b := doc.Parts[0].Blocks[0]
-	if len(b.Spans) != 1 || b.Text[b.Spans[0].Start:b.Spans[0].End] != "Hidden." || b.Spans[0].Display != gofastcore.DisplayHidden {
+	if len(b.Spans) != 1 || b.Text[b.Spans[0].Start:b.Spans[0].End] != "Hidden. " || b.Spans[0].Display != gofastcore.DisplayHidden {
 		t.Errorf("spans %+v over %q", b.Spans, b.Text)
 	}
 	if got := b.DisplayedText(gofastcore.DisplayAny); got != "Visible one. Visible two." {
