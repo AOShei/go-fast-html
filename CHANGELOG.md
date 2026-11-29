@@ -1,5 +1,23 @@
 # Changelog
 
+## v0.8.4
+
+Pins go-fast-core v0.1.28 (after v0.1.27).
+
+- **A `<br>` inside a hidden element is hidden, and keeps the white
+  space shown before it.** The break was written with no span, as shown,
+  since only text opened a span with the page's reasons; it is now in a
+  span with them, and core v0.1.28 keeps the space before it: in `four
+  <span hidden><br></span>five.` the text is "four \nfive." with the line
+  feed hidden, which shows "four five." as a browser does, where it was
+  "four\nfive." with no span. No corpus file has one.
+- **Text beyond ASCII is cleaned a run of words at once** (core
+  `Append`): no output changes.
+- Over the corpus with spans on, against v0.8.3: no dev file (of 10,313)
+  and no held-out file (of 3,414) changes. Instructions per input byte,
+  hardware counter, over the 67 HTML and MHTML dev files: the same
+  (20.98 to 21.02 against 21.01 to 21.03).
+
 ## v0.8.3
 
 Pins go-fast-core v0.1.27 (after v0.1.24).

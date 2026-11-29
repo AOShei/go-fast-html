@@ -135,6 +135,13 @@ func TestDeclaredDisplay(t *testing.T) {
 	if got := b.DisplayedText(gofastcore.DisplayAny); got != "Visible one. Visible two." {
 		t.Errorf("displayed text %q", got)
 	}
+	// A <br> inside a hidden element keeps the space shown before it, and
+	// the line feed is hidden: taking it out gives what a browser shows.
+	doc = extract(t, "<p>four <span hidden><br></span>five.</p>", nil)
+	b = doc.Parts[0].Blocks[0]
+	if b.Text != "four \nfive." || b.DisplayedText(gofastcore.DisplayAny) != "four five." {
+		t.Errorf("hidden br: %q %+v", b.Text, b.Spans)
+	}
 	// A table with a hidden cell: the cell is marked.
 	doc = extract(t, "<table><tr><td>a<td hidden>b</table>", nil)
 	if h := doc.Parts[0].Blocks[0].Table.Display; len(h) != 1 || h[0].Col != 1 {
