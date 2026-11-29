@@ -18,7 +18,10 @@ Pins go-fast-core v0.1.24 (after v0.1.23).
   timestamp tag are one span), and the line and paragraph separators
   (U+2028, U+2029) are line feeds (2 dev files).
 - **Core v0.1.24:** a span opened before a tab kept as written (CSS `pre`,
-  subtitles) no longer covers the tab. No dev file had one.
+  subtitles) no longer covers the tab. No dev file had one. The rest of
+  v0.1.24 (`Cut`, `AppendClean`, `hidden.Settle` taking spans in any
+  order) changes nothing here: built on core with the tab fix alone and
+  on v0.1.24, this release gives the same output for every corpus file.
 - Over the corpus with spans on, against v0.8.1: 6 of 10,313 dev files
   change, all WebVTT, and no held-out file; nothing else changes (no
   block, warning or count). Speed over the 140 subtitle dev files, one
