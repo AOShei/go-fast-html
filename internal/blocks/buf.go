@@ -50,7 +50,18 @@ func (b *buf) empty() bool { return b.t.Empty() }
 func (b *buf) space() { b.t.Space() }
 
 // lineBreak ends the line: white space before it is dropped.
-func (b *buf) lineBreak() { b.t.LineBreak() }
+// lineBreak adds a line break; one the page declares not displayed (a
+// <br> in a hidden element) is in a span with those reasons, so that
+// taking it out leaves the white space shown before it.
+func (b *buf) lineBreak(h gofastcore.Display) {
+	if h == 0 {
+		b.t.LineBreak()
+		return
+	}
+	s := b.t.Open(gofastcore.Span{Display: h})
+	b.t.LineBreak()
+	b.t.Close(s)
+}
 
 // softBreak separates what follows from what came before, as a block
 // boundary does inside a list item or table cell.

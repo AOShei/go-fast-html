@@ -268,7 +268,7 @@ func (w *walker) element(n *dom.Node) {
 		w.storedCode(n, "css", StoredStylesheet)
 		return
 	case "br":
-		w.buf.lineBreak()
+		w.buf.lineBreak(n.Display)
 		return
 	case "hr":
 		// A thematic break; in a table cell, only a line break.

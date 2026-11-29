@@ -30,7 +30,7 @@ func TestBufCollapse(t *testing.T) {
 	b := newBuf()
 	b.add("  a \n\t b  ", dom.Normal, 0, false)
 	b.add(" c", dom.Normal, gofastcore.DisplayNoInk, false)
-	b.lineBreak()
+	b.lineBreak(0)
 	b.add("  d\r\ne\x01", dom.Pre, 0, false)
 	b.add("x\ny  z", dom.PreLine, 0, false)
 	text, h, spans := b.finish()
