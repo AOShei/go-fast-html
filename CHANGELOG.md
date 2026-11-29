@@ -1,5 +1,37 @@
 # Changelog
 
+## v0.8.3
+
+Pins go-fast-core v0.1.26 (after v0.1.24).
+
+- **A hidden passage's span gives the text the page shows** (core
+  v0.1.26). The span covers the white space the page loses with the
+  passage: in `<p>Visible one. <span hidden>Hidden.</span> Visible
+  two.</p>` it is "Hidden. ", as a browser shows "Visible one. Visible
+  two." with one space; a passage at the end of a block covers the line
+  break before it, which the block drops once the passage is gone.
+  Taking the spans out of the text now gives the text shown, where
+  core's `DisplayedText` used to keep one space where two were left.
+- **Styles and links cover no white space at their ends, no-break spaces
+  included** (core v0.1.26): an italic, a superscript or a link no longer
+  ends with a no-break space.
+- **A hidden line end that ends a code block** no longer makes the whole
+  block hidden: the line end is taken off code, and the span over it,
+  which the new rule keeps, went with it while its reason stayed on the
+  block. No corpus file had one.
+- **Core v0.1.25** (`Builder.Pos`) changes nothing here.
+- Over the corpus with spans on, against v0.8.2: 18 of 10,313 dev files
+  change (and 4 of 3,414 held-out files), in spans only. Four are web
+  pages (bundesregierung.de as HTML and as MHTML, go.dev, GOV.UK) whose
+  hidden passages at the end of a block (cookie notices, dropdown help)
+  now cover the line break before them; the text without hidden content
+  is the same. Fourteen are XML files read as HTML (feeds, DILA, PubMed,
+  NewsML), where an italic, superscript or link ended with a no-break
+  space.
+- Speed, by CPU in one process over the 14 HTML and MHTML dev files that
+  have hidden content: about 3 % more, the second text core builds for a
+  block with a hidden passage; over all 67, within the noise.
+
 ## v0.8.2
 
 Pins go-fast-core v0.1.24 (after v0.1.23).

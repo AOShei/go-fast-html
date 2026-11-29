@@ -222,6 +222,8 @@ Everything is extracted; nothing is dropped. Where the page itself declares that
 
 The same rules apply to raw HTML in Markdown and to every EPUB chapter.
 
+**Where a passage is hidden,** its span covers the white space the page loses with it, so that taking the span out of the text gives the text a browser shows: in `a <span hidden>x</span> b` the span is "x ", as the two spaces around "x" are one once it is not shown (core's rule, v0.1.26). Where a hidden line break took the place of a space that is shown, or a shown space joined a line feed or tab inside the hidden passage, the text keeps its own white space there.
+
 **The boundary.** Colour, size, position and overlap are not judged. Nothing compares two values or applies a threshold: a text colour equal to its background, a font size of 0 or 1 pixel, a large negative offset, clipping, `opacity: 0.01` or a colour with alpha 0.01 give no reason. A rule in a stylesheet that hides a class gives no reason either, since stylesheets are not evaluated. A block with no `Display` value says nothing about whether a reader can see it.
 
 **Not reported, no reason:** `noscript` (shown under a condition), closed `details` and `dialog` (shown on interaction), `rp`, and `aria-hidden` (which concerns assistive technology; it neither adds a reason nor removes one).

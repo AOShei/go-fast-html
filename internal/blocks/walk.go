@@ -783,8 +783,18 @@ func (b *buf) verbatimText() (string, gofastcore.Display, []gofastcore.Span) {
 	// its own (a browser draws <pre>x\n</pre> as one line), and Markdown
 	// code ends with one.
 	if n := len(text); text[n-1] == '\n' {
+		// A span left empty goes, and its reasons with it: a reason no
+		// span carries would say the whole block (core's model).
+		var before gofastcore.Display
+		for _, sp := range spans {
+			before |= sp.Display
+		}
 		text = text[:n-1]
 		spans = gofastcore.AppendSpansIn(spans[:0], spans, 0, n-1, text)
+		display &^= before
+		for _, sp := range spans {
+			display |= sp.Display
+		}
 		if len(spans) == 0 {
 			spans = nil
 		}
