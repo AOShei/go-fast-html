@@ -1,5 +1,19 @@
 # Changelog
 
+## v0.8.6
+
+Pins go-fast-core v0.1.31 (after v0.1.29).
+
+- **The pin alone.** v0.1.30 and v0.1.31 add `Lines.AddTable`, rewrite
+  `clean.Plain` with the same result, and keep `Append`'s text off the
+  heap; this library's output does not change.
+- Over the corpus with spans on, against v0.8.5: no dev file (of 10,313)
+  and no held-out file (of 3,414) changes. User-space instructions over
+  the 67 HTML and MHTML dev files, one command run per file: 1.764 to
+  1.773 billion against 1.764 to 1.769 billion, the same within the
+  spread of runs.
+- The README's status line gives the release.
+
 ## v0.8.5
 
 Pins go-fast-core v0.1.29 (after v0.1.28).
