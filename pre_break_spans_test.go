@@ -13,7 +13,7 @@ import (
 // white-space pre or pre-wrap that white space is in the text when an
 // inline element opens after it; the element's text then starts where
 // the break leaves the text, not past it. (go-fast-xml found the same
-// bug in its own builder; see XML_TO_CORE_V0_1_18.md.)
+// bug in its own builder.)
 func TestSpanStartAfterBreakTakesSpaces(t *testing.T) {
 	e := string(rune(0xE9))
 	cases := []struct {

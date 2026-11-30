@@ -10,8 +10,8 @@ import (
 	"github.com/AOShei/go-fast-core"
 )
 
-// TestCommandStoredKinds checks every row of the -stored table in
-// COMMAND_FLAGS.md: markup comments are stored data, shown only when
+// TestCommandStoredKinds checks every form of the -stored flag
+// (go-fast-core's README, "Commands"): markup comments are stored data, shown only when
 // asked for, by -stored or -stored=markup_comment.
 func TestCommandStoredKinds(t *testing.T) {
 	dir := t.TempDir()
