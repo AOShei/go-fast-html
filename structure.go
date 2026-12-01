@@ -162,7 +162,7 @@ type dFrame struct {
 // dRun is a run of records in a split array, the table being made: one
 // table however many rows (go-fast does not split by size).
 type dRun struct {
-	rows  []dUnit  // the records, their cells taken out into vals
+	rows  []dRow   // the records: where each is; their cells are in vals
 	vals  [][]dVal // each row's values, by column
 	cols  []string
 	colOf map[string]int
@@ -174,6 +174,15 @@ type dRun struct {
 	cost     int
 	controls int
 }
+
+// dRow is a record of a run: all a table needs of it besides its values.
+// Records are items of an array, so the index is their path's step.
+type dRow struct {
+	start, end, index int
+}
+
+// unit is the member r is.
+func (r dRow) unit() dUnit { return dUnit{start: r.start, end: r.end, index: r.index} }
 
 // dVal is a record's value as a table cell, in column col.
 type dVal struct {
@@ -210,6 +219,9 @@ type dSplitter struct {
 	// last block begins (its key, the comments above it): the next block
 	// begins there, so that no line of the file is left out. -1 if none.
 	head int
+	// rowHint is the number of values of JSON Lines, room for the rows
+	// of a run among them; 0 once used, or for other input.
+	rowHint int
 	// headAnchor is the path of the first member in the text from head,
 	// when members of a container cut around a run come before it: the
 	// block that begins at head has it, and its own as path_end.
@@ -374,6 +386,17 @@ func (s *dSplitter) distinctKeys(cells []dCell) bool {
 	return true
 }
 
+// runRows counts the members of kids that are in a run of records.
+func runRows(kids []dUnit) int {
+	n := 0
+	for i := range kids {
+		if kids[i].inRun {
+			n++
+		}
+	}
+	return n
+}
+
 // pairRun reports whether the records a and b, one after the other in
 // an array, begin a run: no comment between them, and no more than
 // MaxCSVColumns keys in all. It does not depend on size.
@@ -445,6 +468,10 @@ func (s *dSplitter) becomeSplit(f, p *dFrame) {
 	}
 	kids := f.kids
 	f.kids = nil
+	if n := runRows(kids); n > cap(f.run.rows) {
+		// The records of the runs among them, known now: room made once.
+		f.run.rows, f.run.vals = make([]dRow, 0, n), make([][]dVal, 0, n)
+	}
 	for _, u := range kids {
 		if u.merged {
 			// Members that were kept as one: the first, then the last,
@@ -702,7 +729,14 @@ func (s *dSplitter) addRow(p *dFrame, u dUnit) {
 		size += len(v)
 	}
 	u.cells = nil
-	r.rows = append(r.rows, u)
+	if len(r.rows) == 1024 && s.rowHint > cap(r.rows) && p == s.stack[0] {
+		// A long run of JSON Lines: room for all the values, counted
+		// before, made once rather than grown.
+		r.rows = append(make([]dRow, 0, s.rowHint), r.rows...)
+		r.vals = append(make([][]dVal, 0, s.rowHint), r.vals...)
+		s.rowHint = 0
+	}
+	r.rows = append(r.rows, dRow{u.start, u.end, u.index})
 	r.vals = append(r.vals, vals)
 	r.cost += gofastcore.CellCost*len(r.cols) + size
 	r.end = u.end
@@ -807,7 +841,7 @@ func (s *dSplitter) flushRun(p *dFrame) {
 	r := &p.run
 	switch {
 	case len(r.rows) == 1:
-		u := r.rows[0]
+		u := r.rows[0].unit()
 		s.resetRun(r)
 		s.addGroup(p, u)
 		return
@@ -864,6 +898,7 @@ func (s *dSplitter) table(p *dFrame) {
 	end := r.rows[len(r.rows)-1].end
 	s.controls += r.controls // counted for every row: a row cut off by the budget, too, as before
 	for i, u := range r.rows {
+		u := u.unit()
 		row := make([]string, width)
 		size := 0
 		for _, c := range r.vals[i] {
@@ -883,9 +918,9 @@ func (s *dSplitter) table(p *dFrame) {
 		off := s.m.Source(start)
 		b := gofastcore.Block{Kind: gofastcore.KindTable, Table: t,
 			Attrs: map[string]string{},
-			Loc:   gofastcore.Location{Offset: off, Length: s.m.Source(end) - off, Anchor: s.path(p, r.rows[0])}}
+			Loc:   gofastcore.Location{Offset: off, Length: s.m.Source(end) - off, Anchor: s.path(p, r.rows[0].unit())}}
 		if len(t.Rows) > 2 {
-			b.Attrs[AttrPathEnd] = s.path(p, r.rows[len(t.Rows)-2])
+			b.Attrs[AttrPathEnd] = s.path(p, r.rows[len(t.Rows)-2].unit())
 		}
 		if s.doc != "" {
 			b.Attrs[AttrDocument] = s.doc

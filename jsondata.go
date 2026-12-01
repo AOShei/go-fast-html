@@ -154,6 +154,7 @@ func (e *Extractor) jsonStructure(ctx context.Context, src []byte, m *charset.Ma
 	}
 	if lines {
 		s.openVirtual()
+		s.rowHint = pl.values
 	}
 	sc := jsonscan.New(src)
 	var (
