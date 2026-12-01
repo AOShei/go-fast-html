@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- **Dead code and a run's output removed** (audit H12): `Caps.Any` in
+  `internal/dom`, never called; `bench/run.log`, the log of one benchmark
+  run, which the bench README and `comparison.md` now say is kept with
+  the run's data, not in the repository.
 - **README and package documentation brought up to date** (audit H10):
   the status line gives the core main is on; a table "is not split by
   rows unlike a CSV file's" and nesting "read as lines" no longer said;
