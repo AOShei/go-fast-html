@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- **MHTML: an unknown transfer encoding is `input.repaired` at
+  warning**, as go-fast-email gives it: the part is read undecoded and
+  may be read wrong. It was info. The message names the encodings (up
+  to 8). The damage an MHTML file has is one `input.repaired` for the
+  document, each kind in the order met (the order varied from run to run
+  before: the kinds were kept in a map). No corpus file changes.
 - **Structured data is `structured_data`, not `macro`** (audit H13; core
   v0.2.0's `StoredStructuredData`). A script element holding JSON
   (JSON-LD, `application/ld+json`, or another JSON data island) is

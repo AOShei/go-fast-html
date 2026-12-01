@@ -10,7 +10,9 @@ import (
 	"mime"
 	"net/mail"
 	"net/url"
+	"slices"
 	"strings"
+	"unicode/utf8"
 
 	"github.com/AOShei/go-fast-core"
 	"github.com/AOShei/go-fast-core/charset"
@@ -61,7 +63,9 @@ type mhtmlArchive struct {
 	byLoc   map[string]int
 	byID    map[string]int
 	decode  *gofastcore.DecodeBudget
-	repairs map[string]int // input.repaired messages, counted
+	repairs []mhtmlRepair // what input.repaired says, in the order met
+	// encodings are the transfer encodings not known, each once.
+	encodings []string
 
 	tooMany, headerCut, tooDeep bool // bounds reached while splitting
 }
@@ -201,7 +205,17 @@ func (a *mhtmlArchive) data(p *mpart) ([]byte, bool) {
 		// Nothing is decoded: the bytes are the file's.
 		out = p.body
 	default:
-		a.repaired("parts declare a transfer encoding that is not base64, quoted-printable, 7bit, 8bit or binary; their bytes were taken as they are")
+		// The part is read undecoded: what it holds may be read wrong, a
+		// warning (as go-fast-email gives it).
+		a.repairedAt(gofastcore.SeverityWarning, "parts declare a transfer encoding that is not base64, quoted-printable, 7bit, 8bit or binary; their bytes were taken as they are")
+		name := blocksLabel(p.cte)
+		for len(name) > 64 {
+			_, n := utf8.DecodeLastRuneInString(name)
+			name = name[:len(name)-n]
+		}
+		if len(a.encodings) < 8 && !slices.Contains(a.encodings, name) {
+			a.encodings = append(a.encodings, name)
+		}
 		out = p.body
 	}
 	if out == nil {
@@ -211,11 +225,24 @@ func (a *mhtmlArchive) data(p *mpart) ([]byte, bool) {
 	return out, true
 }
 
-func (a *mhtmlArchive) repaired(msg string) {
-	if a.repairs == nil {
-		a.repairs = map[string]int{}
+// mhtmlRepair is a kind of damage read past, how often, and how grave.
+type mhtmlRepair struct {
+	msg string
+	n   int
+	sev gofastcore.Severity
+}
+
+// repaired counts damage that was read past with nothing lost: info.
+func (a *mhtmlArchive) repaired(msg string) { a.repairedAt(gofastcore.SeverityInfo, msg) }
+
+func (a *mhtmlArchive) repairedAt(sev gofastcore.Severity, msg string) {
+	for i := range a.repairs {
+		if a.repairs[i].msg == msg {
+			a.repairs[i].n++
+			return
+		}
 	}
-	a.repairs[msg]++
+	a.repairs = append(a.repairs, mhtmlRepair{msg: msg, n: 1, sev: sev})
 }
 
 // fieldValue returns a header field's value, unfolded, as text.
@@ -487,11 +514,23 @@ func (e *Extractor) mhtml(ctx context.Context, doc *gofastcore.Document, src []b
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
-	for msg, n := range a.repairs {
-		if n > 1 {
-			msg = fmt.Sprintf("%s (%d times)", msg, n)
+	// One input.repaired for the document, every kind in the order met,
+	// at the highest severity (an unknown transfer encoding: warning).
+	if len(a.repairs) > 0 {
+		var msgs []string
+		sev := gofastcore.SeverityInfo
+		for _, r := range a.repairs {
+			msg := r.msg
+			if strings.HasPrefix(msg, "parts declare a transfer encoding") && len(a.encodings) > 0 {
+				msg = strings.Replace(msg, "; their bytes", " ("+strings.Join(a.encodings, ", ")+"); their bytes", 1)
+			}
+			if r.n > 1 {
+				msg = fmt.Sprintf("%s (%d times)", msg, r.n)
+			}
+			msgs = append(msgs, msg)
+			sev = max(sev, r.sev)
 		}
-		doc.Warn(gofastcore.SeverityInfo, gofastcore.WarnInputRepaired, msg)
+		doc.Warn(sev, gofastcore.WarnInputRepaired, strings.Join(msgs, "; "))
 	}
 	t.finish(doc)
 	return doc, nil

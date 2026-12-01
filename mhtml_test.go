@@ -306,3 +306,23 @@ func FuzzMHTML(f *testing.F) {
 		}
 	})
 }
+
+// TestMHTMLUnknownTransferEncoding: a part in a transfer encoding not
+// known is read undecoded, which may read it wrong: input.repaired at
+// warning, naming the encoding, as go-fast-email gives it.
+func TestMHTMLUnknownTransferEncoding(t *testing.T) {
+	src := "From: <Saved by Blink>\r\nSnapshot-Content-Location: http://x/\r\nMIME-Version: 1.0\r\n" +
+		"Content-Type: multipart/related; type=\"text/html\"; boundary=\"B\"\r\n\r\n" +
+		"--B\r\nContent-Type: text/html\r\nContent-Transfer-Encoding: x-uuencode\r\nContent-Location: http://x/\r\n\r\n<p>hello</p>\r\n" +
+		"--B\r\nContent-Type: text/css\r\nContent-Transfer-Encoding: base64\r\nContent-Location: http://x/a.css\r\n\r\nYm9k!eQ==\r\n--B--\r\n"
+	doc := extractAs(t, "mht", src, nil)
+	var got []string
+	for _, w := range doc.Warnings {
+		if w.Code == gofastcore.WarnInputRepaired {
+			got = append(got, w.Severity.String()+": "+w.Message)
+		}
+	}
+	if len(got) != 1 || !strings.HasPrefix(got[0], "warning: ") || !strings.Contains(got[0], "(x-uuencode)") {
+		t.Errorf("input.repaired: %q", got)
+	}
+}
