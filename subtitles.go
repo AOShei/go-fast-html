@@ -20,6 +20,16 @@ import (
 // It is the bound to which the reader collects voices.
 const maxSubtitleAttr = subtitle.MaxVoices
 
+// Warning codes raised while subtitles are read.
+const (
+	// WarnSRTEmptyCue: SubRip cues with a timing line and no text; they
+	// have no block. The message gives their number. Severity info.
+	WarnSRTEmptyCue = "srt.empty_cue"
+	// WarnVTTEmptyCue: WebVTT cues with no text, which the format allows;
+	// they have no block. The message gives their number. Severity info.
+	WarnVTTEmptyCue = "vtt.empty_cue"
+)
+
 // isWebVTT reports whether src begins, after a byte order mark, with the
 // WebVTT signature: WEBVTT followed by a space, a tab, a line end or the
 // end of the input.
@@ -196,7 +206,11 @@ func (e *Extractor) subtitles(ctx context.Context, doc *gofastcore.Document, src
 			count(c.unparsed, "cue has timings", "cues have timings")+" that do not parse; their start and end are as written")
 	}
 	if c.empty > 0 {
-		part.Warn(gofastcore.SeverityInfo, gofastcore.WarnInputRepaired,
+		code := WarnSRTEmptyCue
+		if format == "vtt" {
+			code = WarnVTTEmptyCue
+		}
+		part.Warn(gofastcore.SeverityInfo, code,
 			count(c.empty, "cue has", "cues have")+" no text and no block")
 	}
 	if c.stray > 0 {

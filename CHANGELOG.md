@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased
+
+- **Subtitle cues with no text** are counted under codes of their own,
+  `srt.empty_cue` and `vtt.empty_cue` (info), instead of
+  `input.repaired`: nothing is damaged or repaired, and core keeps a
+  shared code for the event it describes. Over the dev set, 3 SubRip
+  files change code; no WebVTT file has an empty cue.
+
 ## v0.8.6
 
 Pins go-fast-core v0.1.31 (after v0.1.29).
