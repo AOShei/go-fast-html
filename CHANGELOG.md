@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+- **Pins go-fast-core v0.2.2** (was v0.2.0; v0.2.1 came between). Its
+  changes are to packages this library does not use (`oleobject`,
+  `xmlscan`, `numbering`, `cfb`) and the stored kind `element_data`.
+  Over the shared corpus's HTML, EPUB, Markdown, JSON, YAML, MHTML and
+  subtitle files and the fixtures (562 files, the held-out ones run and
+  counted only), as JSON with spans, the output is byte for byte the
+  same.
 - **JSON Lines: lines that are not JSON are counted** (audit H8): they
   were code blocks as written with nothing said; they are now counted
   in one `input.repaired` (info: they are kept, as written) with their
