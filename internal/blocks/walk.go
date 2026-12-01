@@ -55,6 +55,9 @@ type Result struct {
 	// AuthorsLeftOut and KeywordsLeftOut count the author and keyword
 	// declarations past MaxMetaList, left out.
 	AuthorsLeftOut, KeywordsLeftOut int
+	// MathML counts the MathML formulas with no TeX annotation, whose
+	// text is read as plain text where they stand.
+	MathML int
 	// MetaNamesLeftOut counts the meta elements whose name was left out
 	// of Extra: past MaxMetaList names, or a name longer than MaxMetaName.
 	MetaNamesLeftOut int
@@ -223,6 +226,10 @@ func (w *walker) element(n *dom.Node) {
 	w.itemValue(n)
 	if w.cell == 0 && !w.inHead && isFootnote(n) {
 		w.footnote(n)
+		return
+	}
+	if n.NS == dom.MathML && n.Name == "math" {
+		w.math(n)
 		return
 	}
 	if n.NS != dom.HTML {

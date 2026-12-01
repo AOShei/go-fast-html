@@ -730,6 +730,7 @@ func (r *nbReader) merge(w walked) {
 	a.Blocks = append(a.Blocks, s.Blocks...)
 	a.Cut = a.Cut || s.Cut
 	a.Active.Add(&s.Active)
+	a.MathML += s.MathML
 	a.External.Add(&s.External)
 	a.ImageData += s.ImageData
 	a.ImageBudget += s.ImageBudget

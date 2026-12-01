@@ -830,6 +830,11 @@ func (e *Extractor) report(part *gofastcore.Part, w walked, cut bool, pc pageCon
 	if res.Controls > 0 {
 		part.Warn(gofastcore.SeverityInfo, gofastcore.WarnTextControlCharactersRemoved, controlsMessage(res.Controls, "the text"))
 	}
+	// Worded as go-fast-xml words MathML it reads as plain text.
+	if msg := gofastcore.UnreadContentMessage([]gofastcore.Unread{{N: res.MathML,
+		One: "MathML formula (its text kept as plain text)", Many: "MathML formulas (their text kept as plain text)"}}); msg != "" {
+		part.Warn(gofastcore.SeverityWarning, gofastcore.WarnInputUnreadContent, msg)
+	}
 	if res.LanguagesLeftOut > 0 {
 		part.Warn(gofastcore.SeverityError, gofastcore.WarnLimitExceeded,
 			count(res.LanguagesLeftOut, "code block declares a language", "code blocks declare a language")+fmt.Sprintf(" longer than %d bytes, left out", blocks.MaxLang))

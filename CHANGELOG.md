@@ -2,6 +2,17 @@
 
 ## Unreleased
 
+- **MathML** (audit H6). A formula with a TeX annotation (as Wikipedia
+  and many converters write it) gives its TeX: a `formula` block
+  (notation `latex`) when displayed as a block, the TeX in the line
+  otherwise; its MathML text, and the annotation read again after it,
+  are no longer run together ("x2+y x^2"). A formula without one is read
+  as plain text where it stands, as before, and is now counted in
+  `input.unread_content` (warning) with go-fast-xml's wording, "2 MathML
+  formulas (their text kept as plain text)": the structure is lost, and
+  that was said nowhere. Over the corpus, 8 dev and 3 held-out files
+  gain the warning (all XML read as HTML: patents, legislation); no page
+  of the corpus has a TeX annotation.
 - **Declared footnotes are `footnote` blocks** (audit H5; as the Office
   libraries give them). An element whose `epub:type` is `footnote`,
   `endnote` or `rearnote` (EPUB 3), or whose `role` is `doc-footnote` or

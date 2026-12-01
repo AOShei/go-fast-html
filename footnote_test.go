@@ -60,3 +60,29 @@ func TestGFMFootnotes(t *testing.T) {
 		t.Errorf("no definition: %q", got)
 	}
 }
+
+// TestMathML: a MathML formula with a TeX annotation gives its TeX: a
+// formula block (notation latex) when displayed as a block, its TeX in
+// the line otherwise; one without is read as plain text where it stands
+// and counted in input.unread_content, worded as go-fast-xml words it.
+func TestMathML(t *testing.T) {
+	ann := `<semantics><mrow><msup><mi>x</mi><mn>2</mn></msup></mrow><annotation encoding="application/x-tex">x^{2}</annotation></semantics>`
+	src := `<p>Inline <math>` + ann + `</math> here.</p><math display="block">` + ann + `</math>` +
+		`<p>Bare <math><msup><mi>y</mi><mn>3</mn></msup></math>.</p>`
+	doc := extract(t, src, nil)
+	if got := noteBlocks(doc); got != "paragraph:Inline x^{2} here.|formula:x^{2}|paragraph:Bare y3." {
+		t.Errorf("blocks %q", got)
+	}
+	if b := doc.Parts[0].Blocks[1]; b.Attrs[gofastcore.AttrNotation] != gofastcore.NotationLaTeX {
+		t.Errorf("formula attrs %v", b.Attrs)
+	}
+	var got []string
+	for _, w := range doc.Parts[0].Warnings {
+		if w.Code == gofastcore.WarnInputUnreadContent {
+			got = append(got, w.Severity.String()+": "+w.Message)
+		}
+	}
+	if len(got) != 1 || got[0] != "warning: 1 MathML formula (its text kept as plain text)" {
+		t.Errorf("unread content: %q", got)
+	}
+}
