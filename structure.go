@@ -29,13 +29,6 @@ import (
 // decoded). A top-level array of records is a table whatever its length.
 // The text before a table that is in no block (a key line, comments) is
 // a code block before it; a comment between two records ends the run.
-// recordRowsPerBlock and recordCellsPerBlock bound a table of records:
-// a longer run is split by rows, and the later pieces are Continued.
-const (
-	recordRowsPerBlock  = 1000
-	recordCellsPerBlock = 1 << 20
-)
-
 const (
 	dataUnitBytes = DefaultDataBlockBytes
 	// AttrPathEnd is the path of a block's last member when it holds
@@ -129,14 +122,26 @@ type dFrame struct {
 	run dRun
 }
 
-// dRun is a run of records in a split array, the table being made.
+// dRun is a run of records in a split array, the table being made: one
+// table however many rows (go-fast does not split by size).
 type dRun struct {
-	rows   []dUnit
-	cols   []string
-	colOf  map[string]int
-	pieces int // tables already made from the run
-	start  int
-	end    int // the end of the last row
+	rows  []dUnit  // the records, their cells taken out into vals
+	vals  [][]dVal // each row's values, by column
+	cols  []string
+	colOf map[string]int
+	start int
+	end   int // the end of the last row
+	// cost is what the table would take from the text budget, block
+	// and header included; controls counts the control characters its
+	// cells lost, counted when the table is made.
+	cost     int
+	controls int
+}
+
+// dVal is a record's value as a table cell, in column col.
+type dVal struct {
+	col int
+	v   string
 }
 
 // dSplitter makes the blocks of one JSON or YAML file.
@@ -270,7 +275,8 @@ func (s *dSplitter) newFrame() *dFrame {
 }
 
 func (s *dSplitter) release(f *dFrame) {
-	kids, cells, rows := f.kids[:0], f.cells[:0], f.run.rows[:0]
+	clear(f.run.vals)
+	kids, cells, rows, vals := f.kids[:0], f.cells[:0], f.run.rows[:0], f.run.vals[:0]
 	if cap(kids) > 1024 {
 		kids = nil
 	}
@@ -278,10 +284,10 @@ func (s *dSplitter) release(f *dFrame) {
 		cells = nil
 	}
 	if cap(rows) > 1024 {
-		rows = nil
+		rows, vals = nil, nil
 	}
 	*f = dFrame{kids: kids, cells: cells}
-	f.run.rows = rows
+	f.run.rows, f.run.vals = rows, vals
 	s.free = append(s.free, f)
 }
 
@@ -366,7 +372,7 @@ func (s *dSplitter) add(p *dFrame, u dUnit) {
 	}
 	p.lastStart, p.last = u.start, u.end
 	r := &p.run
-	if (len(r.rows) > 0 || r.pieces > 0) && s.comment != nil && s.commentIn(r.end, u.start) >= 0 {
+	if len(r.rows) > 0 && s.comment != nil && s.commentIn(r.end, u.start) >= 0 {
 		// A comment between two records ends the run: a table holds
 		// values only, and the comment is the text before the next one.
 		s.flushRun(p)
@@ -543,31 +549,47 @@ func (s *dSplitter) headed(start int) int {
 	return start
 }
 
-// addRow adds the record u to p's run, making a table of the run's rows
-// when it has csvRowsPerBlock of them.
+// addRow adds the record u to p's run. The run is one table however long
+// (go-fast does not split by size); its values are taken out of u as it
+// is added, so that what is held is about what the table will be. When
+// the table would take more than the text budget has left, it is made
+// now, cut where the budget ends.
 func (s *dSplitter) addRow(p *dFrame, u dUnit) {
 	r := &p.run
-	if len(r.rows) == 0 && r.pieces == 0 {
+	if len(r.rows) == 0 {
 		r.start = u.start
+		r.cost = gofastcore.BlockCost
 		if r.colOf == nil {
 			r.colOf = map[string]int{}
 		}
 	}
+	vals := make([]dVal, 0, len(u.cells))
+	size := 0
 	for _, c := range u.cells {
 		k := s.keyText(c.key)
-		if _, ok := r.colOf[k]; !ok {
-			r.colOf[k] = len(r.cols)
+		col, ok := r.colOf[k]
+		if !ok {
+			// A new column: a header cell, and a cell in each row so far.
+			col = len(r.cols)
+			r.colOf[k] = col
 			r.cols = append(r.cols, k)
+			r.cost += gofastcore.CellCost*(len(r.rows)+1) + len(k)
 		}
+		v := cleanCell(s.cellText(c), &r.controls)
+		vals = append(vals, dVal{col, v})
+		size += len(v)
 	}
+	u.cells = nil
 	r.rows = append(r.rows, u)
+	r.vals = append(r.vals, vals)
+	r.cost += gofastcore.CellCost*len(r.cols) + size
 	r.end = u.end
-	if len(r.rows) == 2 && r.pieces == 0 {
+	if len(r.rows) == 2 {
 		// A run of two records is a table: what is before it is made
 		// first. (A lone record joins the members around it.)
 		s.flushGroup(p)
 	}
-	if len(r.rows) >= recordRowsPerBlock || len(r.rows)*len(r.cols) >= recordCellsPerBlock {
+	if len(r.rows) >= 2 && int64(r.cost) > s.text.Left() {
 		s.table(p)
 	}
 }
@@ -662,18 +684,25 @@ func (s *dSplitter) dedentComments(f *dFrame, end int) (cs, ce int) {
 func (s *dSplitter) flushRun(p *dFrame) {
 	r := &p.run
 	switch {
-	case len(r.rows) == 1 && r.pieces == 0:
+	case len(r.rows) == 1:
 		u := r.rows[0]
-		*r = dRun{rows: r.rows[:0]}
+		s.resetRun(r)
 		s.addGroup(p, u)
 		return
 	case len(r.rows) > 0:
 		s.table(p)
 	}
-	*r = dRun{rows: r.rows[:0]}
+	s.resetRun(r)
 }
 
-// table makes a table of the rows of p's run; more says the run goes on.
+// resetRun empties r, keeping its slices.
+func (s *dSplitter) resetRun(r *dRun) {
+	clear(r.vals)
+	*r = dRun{rows: r.rows[:0], vals: r.vals[:0]}
+}
+
+// table makes a table of the rows of p's run: one block however many,
+// cut where the text budget ends.
 func (s *dSplitter) table(p *dFrame) {
 	r := &p.run
 	if s.spent || len(r.rows) == 0 {
@@ -706,13 +735,13 @@ func (s *dSplitter) table(p *dFrame) {
 	t.Rows = append(t.Rows, header)
 	t.RowLocs = append(t.RowLocs, gofastcore.Location{})
 	end := r.rows[len(r.rows)-1].end
-	for _, u := range r.rows {
+	s.controls += r.controls // counted for every row: a row cut off by the budget, too, as before
+	for i, u := range r.rows {
 		row := make([]string, width)
 		size := 0
-		for _, c := range u.cells {
-			v := s.cleanCell(s.cellText(c))
-			row[r.colOf[s.keyText(c.key)]] = v
-			size += len(v)
+		for _, c := range r.vals[i] {
+			row[c.col] = c.v
+			size += len(c.v)
 		}
 		if !s.text.Take(gofastcore.CellCost*width + size) {
 			s.spent = true
@@ -725,7 +754,7 @@ func (s *dSplitter) table(p *dFrame) {
 	}
 	if len(t.Rows) > 1 {
 		off := s.m.Source(start)
-		b := gofastcore.Block{Kind: gofastcore.KindTable, Table: t, Continued: r.pieces > 0,
+		b := gofastcore.Block{Kind: gofastcore.KindTable, Table: t,
 			Attrs: map[string]string{},
 			Loc:   gofastcore.Location{Offset: off, Length: s.m.Source(end) - off, Anchor: s.path(p, r.rows[0])}}
 		if len(t.Rows) > 2 {
@@ -737,8 +766,7 @@ func (s *dSplitter) table(p *dFrame) {
 		s.part.Blocks = append(s.part.Blocks, b)
 		s.lastEnd = end
 	}
-	r.pieces++
-	r.rows = r.rows[:0]
+	s.resetRun(r)
 }
 
 // trailing makes a block of the comments after the last block, up to
@@ -959,15 +987,15 @@ func cleanCode(b []byte, controls *int) string {
 }
 
 // cleanCell drops a cell's control characters other than tab and line
-// feed.
-func (s *dSplitter) cleanCell(v string) string {
+// feed, counted in *controls.
+func cleanCell(v string, controls *int) string {
 	v = gofastcore.ExpandLigatures(v)
 	if !hasControl(v) {
 		return v
 	}
 	parts := strings.Split(v, "\n")
 	for i, p := range parts {
-		parts[i] = string(dropControls(nil, []byte(p), &s.controls))
+		parts[i] = string(dropControls(nil, []byte(p), controls))
 	}
 	return strings.Join(parts, "\n")
 }

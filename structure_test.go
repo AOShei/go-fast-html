@@ -327,3 +327,56 @@ func TestDataBlockBytes(t *testing.T) {
 		t.Errorf("100 bytes: %d blocks", n)
 	}
 }
+
+// TestRecordsOneTable: a run of records is one table however many rows
+// (go-fast does not split by size); where the text budget ends, the
+// table is cut there, with limit.exceeded, and nothing continues it.
+func TestRecordsOneTable(t *testing.T) {
+	var b strings.Builder
+	b.WriteString("{\"rows\": [\n")
+	for i := range 2500 {
+		if i > 0 {
+			b.WriteString(",\n")
+		}
+		fmt.Fprintf(&b, "  {\"id\": %d, \"name\": \"row %d\"}", i, i)
+	}
+	b.WriteString("\n]}\n")
+	src := b.String()
+	doc := dataDoc(t, "r.json", src, nil)
+	var tables []*gofastcore.Table
+	for _, bl := range doc.Parts[0].Blocks {
+		if bl.Continued {
+			t.Errorf("continued: %v", bl.Kind)
+		}
+		if bl.Table != nil {
+			tables = append(tables, bl.Table)
+		}
+	}
+	if len(tables) != 1 || len(tables[0].Rows) != 2501 || tables[0].RowLocs[2500].Anchor != "rows[2499]" {
+		t.Fatalf("%d tables", len(tables))
+	}
+	// YAML too.
+	var y strings.Builder
+	for i := range 1500 {
+		fmt.Fprintf(&y, "- {id: %d, name: row %d}\n", i, i)
+	}
+	doc = dataDoc(t, "r.yaml", y.String(), nil)
+	if bl := doc.Parts[0].Blocks; len(bl) != 1 || bl[0].Table == nil || len(bl[0].Table.Rows) != 1501 {
+		t.Fatalf("yaml: %d blocks", len(bl))
+	}
+	// The budget cuts the table: rows up to it, then limit.exceeded.
+	opts := &gofastcore.Options{Limits: gofastcore.Limits{MaxTextBytes: 64 << 10}}
+	doc = dataDoc(t, "r.json", src, opts)
+	tables = tables[:0]
+	for _, bl := range doc.Parts[0].Blocks {
+		if bl.Continued {
+			t.Errorf("continued under the budget: %v", bl.Kind)
+		}
+		if bl.Table != nil {
+			tables = append(tables, bl.Table)
+		}
+	}
+	if len(tables) != 1 || len(tables[0].Rows) < 100 || len(tables[0].Rows) >= 2501 || !doc.Parts[0].Has(gofastcore.WarnLimitExceeded) {
+		t.Errorf("under the budget: %d tables, warnings %+v", len(tables), doc.Parts[0].Warnings)
+	}
+}

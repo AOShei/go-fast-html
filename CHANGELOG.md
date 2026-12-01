@@ -2,6 +2,17 @@
 
 ## Unreleased
 
+- **JSON and YAML: a run of records is one table**, however many records
+  it has, where a run was cut into tables of 1,000 rows (or 2^20 cells),
+  the later ones `Continued` with the header row repeated. Each row's
+  bytes and path stay in `Table.RowLocs`. Where the text budget ends, the
+  table ends there, with `limit.exceeded`; the values of a run are held
+  as cells as it is read, and a run that would take more than the budget
+  has left is made at once, so what is held stays about the size of the
+  output. Over the corpus's JSON, JSON Lines and YAML files, one dev file
+  changes (`corpora-data_humans_2016_us_presidential_candidates.json`: 2
+  tables become 1); no held-out file has a run of more than 1,000
+  records.
 - **CSV and TSV: one table per file, every row citable.** go-fast is not
   a text splitter or chunker (core's README, Series conventions): a
   sheet's rows are one `table` block however many there are, where a

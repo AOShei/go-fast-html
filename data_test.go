@@ -92,15 +92,15 @@ func TestDataYAMLDocuments(t *testing.T) {
 }
 
 func TestDataSplit(t *testing.T) {
-	// JSON Lines of records: a table, in pieces of csvRowsPerBlock rows,
-	// each with the header row.
+	// JSON Lines of records: one table however many rows (go-fast does
+	// not split by size), each row's bytes and path in RowLocs.
 	var b strings.Builder
 	for i := range 2500 {
 		fmt.Fprintf(&b, "{\"n\": %d}\n", i)
 	}
 	doc := dataDoc(t, "x.jsonl", b.String(), nil)
 	blocks := doc.Parts[0].Blocks
-	if len(blocks) != 3 || !blocks[1].Continued || !blocks[2].Continued || blocks[0].Continued {
+	if len(blocks) != 1 || blocks[0].Continued || blocks[0].Attrs[AttrPathEnd] != "[2499]" {
 		t.Fatalf("%d blocks", len(blocks))
 	}
 	rows := 0
