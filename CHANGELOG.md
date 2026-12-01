@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- **README and package documentation brought up to date** (audit H10):
+  the status line gives the core main is on; a table "is not split by
+  rows unlike a CSV file's" and nesting "read as lines" no longer said;
+  `part.no_text` and `input.repaired` list MHTML and subtitles, with the
+  severity each has; the package comment names every format read.
 - **XHTML is read as XHTML** (audit H1): a format `xhtml` (`.xhtml`,
   MIME `application/xhtml+xml`; `Extractor.Format`, the command's `-as
   xhtml`) is read as HTML is but for its self-closing tags, which close

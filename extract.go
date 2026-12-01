@@ -97,9 +97,9 @@ const (
 	WarnMetadataTruncated = "html.metadata_truncated"
 )
 
-// Extractor extracts HTML, Markdown, plain text, EPUB, comma- and
-// tab-separated values, Jupyter notebooks, JSON and YAML, and web
-// pages saved as one file (MHTML). The
+// Extractor extracts HTML and XHTML, Markdown, plain text, EPUB, comma-
+// and tab-separated values, Jupyter notebooks, JSON and YAML, web pages
+// saved as one file (MHTML) and subtitles (SubRip, WebVTT). The
 // zero value is ready to use and safe for concurrent use.
 type Extractor struct {
 	// Format is the format to read the input as: "html", "xhtml" (HTML
