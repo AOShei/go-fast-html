@@ -141,9 +141,13 @@ type dFrame struct {
 	split   bool
 	kids    []dUnit // the members closed while it is not split
 	runSeen bool    // kids hold a run of records
-	n       int     // members so far
-	flat    bool    // an object whose members so far are all scalars
-	cells   []dCell
+	// slabMark and slabLen are the chunk of the slab of cells and its
+	// length when the frame was opened.
+	slabMark *dCell
+	slabLen  int
+	n        int  // members so far
+	flat     bool // an object whose members so far are all scalars
+	cells    []dCell
 	// the start and end of the last member taken while split
 	lastStart, last int
 	path            string
@@ -219,6 +223,9 @@ type dSplitter struct {
 	// last block begins (its key, the comments above it): the next block
 	// begins there, so that no line of the file is left out. -1 if none.
 	head int
+	// cellSlab holds the cells of records kept among a container's
+	// members until it is known whether they are in a run.
+	cellSlab []dCell
 	// rowHint is the number of values of JSON Lines, room for the rows
 	// of a run among them; 0 once used, or for other input.
 	rowHint int
@@ -249,6 +256,7 @@ func (s *dSplitter) event(ev dEvent) bool {
 		}
 		f := s.newFrame()
 		f.obj, f.unit, f.flat = ev.obj, u, ev.obj && !ev.props
+		f.slabMark, f.slabLen = s.slabID(), len(s.cellSlab)
 		s.stack = append(s.stack, f)
 		if p == nil {
 			// The top-level value: a block for each of its members.
@@ -309,11 +317,23 @@ func (s *dSplitter) event(ev dEvent) bool {
 		}
 		s.stack = s.stack[:len(s.stack)-1]
 		s.firstUnsplit = min(s.firstUnsplit, len(s.stack))
+		if f.slabMark != nil && f.slabMark == s.slabID() {
+			// The cells kept for records inside f are not used once f is
+			// closed: the slab is used again from where it was.
+			clear(s.cellSlab[f.slabLen:])
+			s.cellSlab = s.cellSlab[:f.slabLen]
+		}
 		if p != nil && !f.split {
 			u := f.unit
 			if f.obj && f.flat && f.n > 0 && f.n <= MaxCSVColumns && !p.obj && s.distinctKeys(f.cells) {
 				u.record = true
-				u.cells = append([]dCell(nil), f.cells...)
+				if p.split {
+					// Taken now, into a row or not at all, before f is
+					// released: no copy is needed.
+					u.cells = f.cells[:len(f.cells):len(f.cells)]
+				} else {
+					u.cells = s.keepCells(f.cells)
+				}
 			}
 			s.add(p, u)
 		}
@@ -537,7 +557,29 @@ func (s *dSplitter) add(p *dFrame, u dUnit) {
 		return
 	}
 	s.flushRun(p)
+	u.cells = nil // a member like any other: its cells are not used
 	s.addGroup(p, u)
+}
+
+// slabID identifies the chunk the slab of cells is in, nil before the first.
+func (s *dSplitter) slabID() *dCell {
+	if cap(s.cellSlab) == 0 {
+		return nil
+	}
+	return &s.cellSlab[:1][0]
+}
+
+// keepCells copies cells into the slab of cells kept, which is made a
+// chunk at a time rather than a record at a time.
+func (s *dSplitter) keepCells(cells []dCell) []dCell {
+	if len(cells) > cap(s.cellSlab)-len(s.cellSlab) {
+		// Chunks double from 64 cells to 4,096: a small file makes
+		// small ones.
+		s.cellSlab = make([]dCell, 0, max(len(cells), min(max(2*cap(s.cellSlab), 64), 4096)))
+	}
+	n := len(s.cellSlab)
+	s.cellSlab = append(s.cellSlab, cells...)
+	return s.cellSlab[n:len(s.cellSlab):len(s.cellSlab)]
 }
 
 // fits reports whether the record u can join p's run without taking it
