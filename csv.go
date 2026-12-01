@@ -28,10 +28,6 @@ const (
 )
 
 const (
-	// csvRowsPerBlock and csvCellsPerBlock bound a table block: a longer
-	// table is split by rows, and the later pieces are Continued.
-	csvRowsPerBlock  = 1000
-	csvCellsPerBlock = 1 << 20
 	// The delimiter of a csv file is sniffed from at most this much of
 	// its text, and this many rows.
 	csvSniffBytes = 64 << 10
@@ -65,7 +61,7 @@ func (e *Extractor) csv(ctx context.Context, doc *gofastcore.Document, src []byt
 	if err := t.sniffed(&enc, false); err != nil {
 		return nil, err
 	}
-	decoded, _, invalid, cut := charset.Decode(src, enc, max(decode.Left(), 0))
+	decoded, m, invalid, cut := charset.Decode(src, enc, max(decode.Left(), 0))
 	decode.Take(int64(len(decoded)))
 	if invalid > 0 {
 		part.Warn(gofastcore.SeverityWarning, gofastcore.WarnTextUnmappedGlyphs,
@@ -97,7 +93,11 @@ func (e *Extractor) csv(ctx context.Context, doc *gofastcore.Document, src []byt
 	}
 	doc.Metadata.Extra = map[string]string{"delimiter": shown, "delimiter_source": how}
 
-	res, err := readCSV(ctx, body, delim, e.Header, e.NoQuotes, text, &part)
+	// A row's place in the input: body is the end of decoded, after a
+	// sep= line.
+	skip := len(decoded) - len(body)
+	source := func(i int) int64 { return m.Source(skip + i) }
+	res, err := readCSV(ctx, body, source, delim, e.Header, e.NoQuotes, text, &part)
 	if err != nil {
 		return nil, err
 	}
@@ -219,12 +219,15 @@ type csvResult struct {
 	rowsLeft  int   // rows not read for it
 }
 
-// readCSV reads the rows of text into table blocks of part. It reads the
-// text twice: once to count the rows and find the widest, without
-// keeping anything, so that every piece of a split table has the same
-// columns; then to build the tables. What it holds besides the output is
-// one row.
-func readCSV(ctx context.Context, text []byte, delim rune, header, noQuotes bool, budget *gofastcore.TextBudget, part *gofastcore.Part) (csvResult, error) {
+// readCSV reads the rows of text into one table block of part, however
+// many there are: go-fast does not split a table by size (core's README,
+// Series conventions). Each row's bytes in the input, the record without
+// its line end, are in Table.RowLocs; source maps an offset in text to
+// one in the input. It reads the text twice: once to count the rows and
+// find the widest, without keeping anything, so that every row has the
+// table's columns; then to build the table. What it holds besides the
+// output is one row.
+func readCSV(ctx context.Context, text []byte, source func(int) int64, delim rune, header, noQuotes bool, budget *gofastcore.TextBudget, part *gofastcore.Part) (csvResult, error) {
 	var res csvResult
 	d := []byte(string(delim))
 
@@ -247,38 +250,25 @@ func readCSV(ctx context.Context, text []byte, delim rune, header, noQuotes bool
 		return res, nil
 	}
 
-	perBlock := min(csvRowsPerBlock, max(1, csvCellsPerBlock/width))
-	var table *gofastcore.Table
-	first := 0 // the row the table begins at
-	flush := func() {
-		if table == nil {
-			return
-		}
-		if len(table.Rows) > 0 {
-			if header && first == 0 {
-				table.HeaderRows = 1
-			}
-			part.Blocks = append(part.Blocks, gofastcore.Block{Kind: gofastcore.KindTable, Table: table, Continued: first > 0,
-				Loc: gofastcore.Location{Range: a1Range(first, 0, first+len(table.Rows)-1, width-1)}})
-		}
-		table = nil
+	if !budget.Take(gofastcore.BlockCost) {
+		res.budget, res.rowsLeft = true, rows
+		return res, nil
 	}
+	// The capacity is bounded: a hostile count of empty rows costs the
+	// budget only as the rows are read.
+	table := &gofastcore.Table{Rows: make([][]string, 0, min(rows, 1024)), RowLocs: make([]gofastcore.Location, 0, min(rows, 1024))}
 	r = csvReader{src: text, delim: d, noQuotes: noQuotes, keep: true}
 	var clean []byte
 	var ends []int
-	for i := 0; i < rows && r.next(); i++ {
+	for i := 0; i < rows; i++ {
+		start := r.pos
+		if !r.next() {
+			break
+		}
 		if i&1023 == 0 {
 			if err := ctx.Err(); err != nil {
 				return res, err
 			}
-		}
-		if table == nil {
-			if !budget.Take(gofastcore.BlockCost) {
-				res.budget, res.rowsLeft = true, rows-i
-				break
-			}
-			table = &gofastcore.Table{Rows: make([][]string, 0, min(perBlock, rows-i))}
-			first = i
 		}
 		clean, ends = clean[:0], ends[:0]
 		prev, rowControls := 0, 0
@@ -307,14 +297,19 @@ func readCSV(ctx context.Context, text []byte, delim rune, header, noQuotes bool
 			prev = e
 		}
 		table.Rows = append(table.Rows, cells)
-		if len(table.Rows) == perBlock {
-			flush()
-		}
+		off := source(start)
+		table.RowLocs = append(table.RowLocs, gofastcore.Location{Offset: off, Length: source(r.end) - off})
 		if cap(clean) > 1<<20 {
 			clean = nil // one long row does not keep its buffer
 		}
 	}
-	flush()
+	if len(table.Rows) > 0 {
+		if header {
+			table.HeaderRows = 1
+		}
+		part.Blocks = append(part.Blocks, gofastcore.Block{Kind: gofastcore.KindTable, Table: table,
+			Loc: gofastcore.Location{Range: a1Range(0, 0, len(table.Rows)-1, width-1)}})
+	}
 	return res, nil
 }
 
@@ -395,6 +390,7 @@ type csvReader struct {
 	noQuotes bool
 
 	// The last record read.
+	end       int    // where it ends in src, before its line end
 	buf       []byte // its fields, up to MaxCSVColumns, each held to MaxCSVField
 	ends      []int  // where each field kept ends in buf
 	fields    int    // the number of fields, also those past MaxCSVColumns; 0 for an empty line
@@ -465,6 +461,7 @@ func (r *csvReader) next() bool {
 	}
 	r.buf, r.ends = r.buf[:0], r.ends[:0]
 	r.fields, r.text, r.repaired, r.colsCut, r.fieldsCut, r.bytesCut = 0, false, false, 0, 0, 0
+	r.end = pos
 	switch src[pos] {
 	case '\n':
 		r.pos = pos + 1
@@ -477,6 +474,7 @@ func (r *csvReader) next() bool {
 		r.pos = pos
 		return true
 	}
+	r.end = -1
 	d0 := d[0]
 	quote := byte('"')
 	if r.noQuotes {
@@ -546,6 +544,7 @@ func (r *csvReader) next() bool {
 				break
 			}
 			if c == '\n' || c == '\r' {
+				r.end = pos
 				pos++
 				if c == '\r' && pos < len(src) && src[pos] == '\n' {
 					pos++
@@ -564,6 +563,9 @@ func (r *csvReader) next() bool {
 		if !delimited {
 			break
 		}
+	}
+	if r.end < 0 {
+		r.end = pos // the record runs to the end of the input
 	}
 	r.pos = pos
 	return true

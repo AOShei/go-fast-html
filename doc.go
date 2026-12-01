@@ -2,7 +2,7 @@
 // and tab-separated values and Jupyter notebooks into the shared go-fast
 // document model, gofastcore.Document. An EPUB is a part for each chapter
 // of its spine, read as XHTML. A CSV or TSV file is one part of kind sheet
-// whose rows are table blocks. A notebook is one part of kind body: its
+// whose rows are one table block, each row's bytes in Table.RowLocs. A notebook is one part of kind body: its
 // Markdown cells read as Markdown is, its code cells as code blocks
 // followed by the blocks of their outputs. JSON and YAML are parsed and
 // cut along their structure: code blocks of members as written, with

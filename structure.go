@@ -29,6 +29,13 @@ import (
 // decoded). A top-level array of records is a table whatever its length.
 // The text before a table that is in no block (a key line, comments) is
 // a code block before it; a comment between two records ends the run.
+// recordRowsPerBlock and recordCellsPerBlock bound a table of records:
+// a longer run is split by rows, and the later pieces are Continued.
+const (
+	recordRowsPerBlock  = 1000
+	recordCellsPerBlock = 1 << 20
+)
+
 const (
 	dataUnitBytes = DefaultDataBlockBytes
 	// AttrPathEnd is the path of a block's last member when it holds
@@ -560,7 +567,7 @@ func (s *dSplitter) addRow(p *dFrame, u dUnit) {
 		// first. (A lone record joins the members around it.)
 		s.flushGroup(p)
 	}
-	if len(r.rows) >= csvRowsPerBlock || len(r.rows)*len(r.cols) >= csvCellsPerBlock {
+	if len(r.rows) >= recordRowsPerBlock || len(r.rows)*len(r.cols) >= recordCellsPerBlock {
 		s.table(p)
 	}
 }

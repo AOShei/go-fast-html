@@ -2,6 +2,16 @@
 
 ## Unreleased
 
+- **CSV and TSV: one table per file, every row citable.** go-fast is not
+  a text splitter or chunker (core's README, Series conventions): a
+  sheet's rows are one `table` block however many there are, where a
+  table was cut into pieces of 1,000 rows (or 2^20 cells), the later ones
+  `Continued`. `Loc.Range` covers all of it, and `Table.RowLocs` gives
+  each row's bytes in the input (the record without its line end, after a
+  `sep=` line), so a row is cited where it is. The bounds stay
+  (`MaxCSVColumns`, `MaxCSVField`, the text budget) and truncate with
+  `limit.exceeded`. The public corpus has no CSV or TSV file: nothing
+  there changes.
 - **Image map areas keep their address.** The notes of an `area` with an
   `href` (its `alt`, and its `title` or `aria-label`) carry the address,
   as written, as a link span over their whole text, with
