@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- **Pins go-fast-core v0.2.0 (schema 0.3).** Documents now say
+  `schema_version` 0.3. The pin alone changes nothing else: over the
+  public corpus (10,313 dev and 3,414 held-out files) every document is
+  the same but for that number. The rules and helpers of v0.2.0 are
+  taken up in the commits that follow.
 - **Structured data costs less** (the regressions the 2026-12-01
   benchmark found after JSON and YAML stopped being cut by size). Output
   is byte for byte the same over the whole public corpus (13,727 files),
