@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+- **`cid:` and `mid:` addresses are not outside references** (audit
+  H3; RFC 2392: they name parts of the message the page is in). An HTML
+  mail body's pictures (`<img src="cid:logo1">`) were counted in
+  `input.external_reference` as linked pictures; an MHTML file already
+  resolved them inside it. Over the corpus, 7 dev and 1 held-out MHTML
+  files saved by Chrome count fewer (their stylesheets and pictures
+  named by `cid:`); the mail bodies go-fast-email hands on gain the most.
 - **MHTML: an unknown transfer encoding is `input.repaired` at
   warning**, as go-fast-email gives it: the part is read undecoded and
   may be read wrong. It was info. The message names the encodings (up

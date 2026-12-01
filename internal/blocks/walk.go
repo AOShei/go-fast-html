@@ -1052,9 +1052,15 @@ func (w *walker) srcRef(n *dom.Node, attr string, kind Ref) {
 }
 
 // external counts a reference to a resource of the given kind, unless it
-// is inside the container the page is in.
+// is inside the container the page is in, or names a part of the message
+// it is in (cid:, mid:).
 func (w *walker) external(ref string, kind Ref) {
 	if w.cfg.Internal != nil && w.cfg.Internal(strings.TrimSpace(ref)) {
+		return
+	}
+	if hasScheme(ref, "cid") || hasScheme(ref, "mid") {
+		// A part of the message the page is in (RFC 2392): not outside
+		// it, whether or not the part is there.
 		return
 	}
 	w.res.External[kind]++
