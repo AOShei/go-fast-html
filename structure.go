@@ -202,6 +202,7 @@ type dSplitter struct {
 	format   string
 	comment  func(line []byte) bool // a line that is only a comment
 	keyText  func(keyRef) string
+	cols     []int // the columns of a record's cells, from fits for addRow
 	cellText func(dCell) string
 	text     *gofastcore.TextBudget
 	part     *gofastcore.Part
@@ -384,11 +385,9 @@ func (s *dSplitter) release(f *dFrame) {
 // key twice is not a record, as a row would show one of its values only.
 func (s *dSplitter) distinctKeys(cells []dCell) bool {
 	if len(cells) <= 16 {
-		var keys [16]string
 		for i := range cells {
-			keys[i] = s.keyText(cells[i].key)
 			for j := range i {
-				if keys[i] == keys[j] {
+				if s.keyEq(cells[i].key, cells[j].key) {
 					return false
 				}
 			}
@@ -404,6 +403,47 @@ func (s *dSplitter) distinctKeys(cells []dCell) bool {
 		seen[k] = struct{}{}
 	}
 	return true
+}
+
+// keyRaw returns a JSON key's bytes between its quotes when they are its
+// text (no escape in them), so that it is compared and looked up without
+// being decoded into a string; nil otherwise (a key with escapes, a YAML
+// key, which has its text already).
+func (s *dSplitter) keyRaw(k keyRef) []byte {
+	if k.set || k.end-k.start < 2 {
+		return nil
+	}
+	raw := s.src[k.start:k.end]
+	if raw[0] != '"' || raw[len(raw)-1] != '"' || bytes.IndexByte(raw, '\\') >= 0 {
+		return nil
+	}
+	return raw[1 : len(raw)-1]
+}
+
+// keyEq reports whether two keys have the same text.
+func (s *dSplitter) keyEq(a, b keyRef) bool {
+	if ra, rb := s.keyRaw(a), s.keyRaw(b); ra != nil && rb != nil {
+		return bytes.Equal(ra, rb)
+	}
+	if a.set && b.set {
+		return a.s == b.s
+	}
+	return s.keyText(a) == s.keyText(b)
+}
+
+// column returns the column of key k in colOf, if it has one; a key that
+// is its bytes is looked up without a string made of it.
+func (s *dSplitter) column(colOf map[string]int, k keyRef) (int, bool) {
+	if raw := s.keyRaw(k); raw != nil {
+		col, ok := colOf[string(raw)]
+		return col, ok
+	}
+	if k.set {
+		col, ok := colOf[k.s]
+		return col, ok
+	}
+	col, ok := colOf[s.keyText(k)]
+	return col, ok
 }
 
 // reserveBlocks makes room for n blocks in part, once: no more than the
@@ -438,9 +478,9 @@ func (s *dSplitter) pairRun(a, b *dUnit) bool {
 		return true
 	}
 	for _, c := range b.cells {
-		k, found := s.keyText(c.key), false
+		found := false
 		for _, d := range a.cells {
-			if s.keyText(d.key) == k {
+			if s.keyEq(c.key, d.key) {
 				found = true
 				break
 			}
@@ -584,12 +624,18 @@ func (s *dSplitter) keepCells(cells []dCell) []dCell {
 
 // fits reports whether the record u can join p's run without taking it
 // past MaxCSVColumns columns.
+// The column of each of u's cells, -1 for a new one, is left in s.cols
+// for addRow.
 func (s *dSplitter) fits(p *dFrame, u dUnit) bool {
 	n := len(p.run.cols)
+	s.cols = s.cols[:0]
 	for _, c := range u.cells {
-		if _, ok := p.run.colOf[s.keyText(c.key)]; !ok {
+		col, ok := s.column(p.run.colOf, c.key)
+		if !ok {
+			col = -1
 			n++
 		}
+		s.cols = append(s.cols, col)
 	}
 	return n <= MaxCSVColumns
 }
@@ -769,10 +815,12 @@ func (s *dSplitter) addRow(p *dFrame, u dUnit) {
 	}
 	vals := make([]dVal, 0, len(u.cells))
 	size := 0
-	for _, c := range u.cells {
-		k := s.keyText(c.key)
-		col, ok := r.colOf[k]
-		if !ok {
+	for i, c := range u.cells {
+		// The column fits found for the cell: a key new then is new
+		// still, as a record has no key twice.
+		col := s.cols[i]
+		if col < 0 {
+			k := s.keyText(c.key)
 			// A new column: a header cell, and a cell in each row so far.
 			col = len(r.cols)
 			r.colOf[k] = col
