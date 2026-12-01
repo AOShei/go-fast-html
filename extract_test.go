@@ -527,3 +527,34 @@ func TestErrors(t *testing.T) {
 		t.Errorf("cancelled: %v", err)
 	}
 }
+
+// TestXHTML: a page written as XML (a .xhtml name, or Format "xhtml" for
+// application/xhtml+xml) is read with its self-closing tags closing their
+// elements, as an EPUB's chapters are: a <script/> or <title/> does not
+// swallow the body.
+func TestXHTML(t *testing.T) {
+	src := `<?xml version="1.0" encoding="UTF-8"?>` + "\n" +
+		`<html xmlns="http://www.w3.org/1999/xhtml"><head><title/><script src="a.js"/></head>` +
+		`<body><h1>Headline</h1><p>The article text.</p></body></html>`
+	doc := extractAs(t, "xhtml", src, nil)
+	if doc.Source.MIME != "application/xhtml+xml" || doc.Metadata.Title != "" {
+		t.Errorf("source %+v, title %q", doc.Source, doc.Metadata.Title)
+	}
+	var got []string
+	for _, b := range doc.Parts[0].Blocks {
+		if b.Kind != gofastcore.KindNote {
+			got = append(got, b.Kind.String()+":"+b.Text)
+		}
+	}
+	if strings.Join(got, "|") != "heading:Headline|paragraph:The article text." {
+		t.Errorf("blocks %q", got)
+	}
+	if Detect("page.xhtml", nil) != "xhtml" || Detect("page.XHTML", nil) != "xhtml" || Detect("page.html", nil) != "html" {
+		t.Error("Detect")
+	}
+	// Read as HTML, the same text is swallowed: a self-closing tag is a
+	// start tag there.
+	if doc := extractAs(t, "html", src, nil); len(doc.Parts[0].Blocks) != 0 && doc.Parts[0].Blocks[0].Text == "Headline" {
+		t.Errorf("as html: %+v", doc.Parts[0].Blocks)
+	}
+}

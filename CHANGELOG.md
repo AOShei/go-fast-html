@@ -2,6 +2,16 @@
 
 ## Unreleased
 
+- **XHTML is read as XHTML** (audit H1): a format `xhtml` (`.xhtml`,
+  MIME `application/xhtml+xml`; `Extractor.Format`, the command's `-as
+  xhtml`) is read as HTML is but for its self-closing tags, which close
+  their element, as an EPUB's chapters and an MHTML file's XHTML parts
+  already were. Read as HTML, a `<script src="a.js"/>` or `<title/>` in
+  the head took the whole body into a stored script or the title, with
+  no warning. A `.xhtml` file now has `Source.Format` `xhtml`. The
+  public corpus has no `.xhtml` file; the NewsML children that lost
+  their text (10 dev, 4 held-out) are read once go-fast-xml passes
+  `Format: "xhtml"` for `application/xhtml+xml`.
 - **Pins go-fast-core v0.1.34** (after v0.1.33). It decodes the DOS code
   pages 437 and 850 (labels `ibm437`, `cp437`, `437`, `csPC8CodePage437`,
   `ibm850`, `cp850`, `850`, `csPC850Multilingual`, honoured in a
