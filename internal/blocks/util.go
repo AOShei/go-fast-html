@@ -29,7 +29,7 @@ func (w *walker) meta(n *dom.Node) {
 	content, _ := n.Attr("content")
 	if eq, ok := n.Attr("http-equiv"); ok && strings.EqualFold(strings.TrimSpace(eq), "refresh") {
 		if strings.Contains(strings.ToLower(content), "url") {
-			w.res.External++
+			w.res.External[RefReload]++
 		}
 		return
 	}
@@ -99,7 +99,7 @@ func (w *walker) image(n *dom.Node) {
 	src = strings.TrimSpace(src)
 	data := hasScheme(src, "data")
 	if src != "" && !data && !isScriptURL(src) {
-		w.external(src)
+		w.external(src, RefPicture)
 	}
 	if w.cfg.Images == gofastcore.ImagesNone {
 		return

@@ -47,7 +47,9 @@ const (
 //	input.external_reference  the page loads resources from elsewhere:
 //	                          pictures, stylesheets, scripts, frames, a
 //	                          refresh to another address, a form's target;
-//	                          nothing is fetched
+//	                          nothing is fetched. The message is core's
+//	                          ExternalReferenceMessage, naming the kinds
+//	                          found
 //	text.unmapped_glyphs      bytes that are not valid in the encoding read,
 //	                          or character references that name no
 //	                          character (&#0;, a surrogate, a number past
@@ -445,15 +447,16 @@ func (e *Extractor) Extract(ctx context.Context, r io.ReaderAt, size int64, opts
 // tally collects what the pages of a document found that concerns the
 // document as a whole.
 type tally struct {
-	active, external int
-	meta             metaCuts
-	charsets         []string           // declared encodings not decoded, each once
-	charsetCount     map[string]int     // how many pages declare each
-	transport        string             // Extractor.Charset, when not decoded
-	controls         int                // control characters dropped from document-level text: metadata, outline
-	detected         []string           // encodings recognised from the bytes, each once
-	detectedCount    map[string]int     // how many pages were read in each
-	stored           []gofastcore.Block // for the stored part
+	active        int
+	external      blocks.Refs
+	meta          metaCuts
+	charsets      []string           // declared encodings not decoded, each once
+	charsetCount  map[string]int     // how many pages declare each
+	transport     string             // Extractor.Charset, when not decoded
+	controls      int                // control characters dropped from document-level text: metadata, outline
+	detected      []string           // encodings recognised from the bytes, each once
+	detectedCount map[string]int     // how many pages were read in each
+	stored        []gofastcore.Block // for the stored part
 }
 
 // sniffed records what the encoding sniffing of a page found, and
@@ -530,9 +533,9 @@ func (t *tally) finish(doc *gofastcore.Document) {
 		doc.Warn(gofastcore.SeverityInfo, gofastcore.WarnInputActiveContent,
 			fmt.Sprintf("%d scripts, event handler attributes or javascript: addresses; script text is read as data into the stored part, and nothing is run", t.active))
 	}
-	if t.external > 0 {
+	if n := t.external.Total(); n > 0 {
 		doc.Warn(gofastcore.SeverityWarning, gofastcore.WarnInputExternalReference,
-			fmt.Sprintf("%d resources loaded from elsewhere, not counting hyperlinks; nothing was fetched", t.external))
+			gofastcore.ExternalReferenceMessage(n, t.external.Detail()))
 	}
 	t.meta.warn(doc)
 }
@@ -775,7 +778,7 @@ func (e *Extractor) report(part *gofastcore.Part, w walked, cut bool, pc pageCon
 			textCutMessage(part.Kind)+w.left)
 	}
 	t.active += res.Active
-	t.external += res.External
+	t.external.Add(&res.External)
 	if !pc.chapter && !pc.notebook {
 		// An EPUB chapter's metadata is not the document's: only its
 		// title is used, as the chapter's name. A notebook's is in its

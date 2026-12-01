@@ -40,7 +40,7 @@ type Result struct {
 	Title    bool // a <title> was found
 	Cut      bool // the text budget ran out; the blocks stop there
 	Active   int  // scripts, event handler attributes, javascript: links
-	External int  // resources the page loads from elsewhere
+	External Refs // resources the page loads from elsewhere, by kind
 	// ImageData counts images given as data: URIs whose bytes could not
 	// be decoded.
 	ImageData int
@@ -199,8 +199,8 @@ func (w *walker) element(n *dom.Node) {
 		if n.NS == dom.SVG {
 			switch n.Name {
 			case "script":
-				w.srcRef(n, "href")
-				w.srcRef(n, "xlink:href")
+				w.srcRef(n, "href", RefScript)
+				w.srcRef(n, "xlink:href", RefScript)
 				w.script(n)
 				return
 			case "style":
@@ -253,12 +253,19 @@ func (w *walker) element(n *dom.Node) {
 		}
 		if loadsResource(rel) {
 			if href, _ := n.Attr("href"); strings.TrimSpace(href) != "" {
-				w.external(href)
+				kind := RefResource
+				if strings.Contains(strings.ToLower(rel), "stylesheet") {
+					kind = RefStylesheet
+				}
+				w.external(href, kind)
 			}
 		}
 		return
-	case "base", "basefont", "bgsound", "col", "colgroup", "param", "source", "track", "wbr", "area", "keygen":
-		w.srcRef(n, "src")
+	case "bgsound", "source", "track":
+		w.srcRef(n, "src", RefMedia)
+		return
+	case "base", "basefont", "col", "colgroup", "param", "wbr", "area", "keygen":
+		w.srcRef(n, "src", RefResource)
 		return
 	case "script":
 		w.script(n)
@@ -282,23 +289,27 @@ func (w *walker) element(n *dom.Node) {
 		w.image(n)
 		return
 	case "iframe":
-		w.srcRef(n, "src")
+		w.srcRef(n, "src", RefFrame)
 		if doc, ok := n.Attr("srcdoc"); ok {
 			w.softFlush()
 			w.srcdoc(n, doc)
 		}
 		w.block(n)
 		return
-	case "frame", "embed":
-		w.srcRef(n, "src")
+	case "frame":
+		w.srcRef(n, "src", RefFrame)
+		w.block(n)
+		return
+	case "embed":
+		w.srcRef(n, "src", RefPlugin)
 		w.block(n)
 		return
 	case "object":
-		w.srcRef(n, "data")
+		w.srcRef(n, "data", RefObject)
 		w.block(n)
 		return
 	case "audio", "video":
-		w.srcRef(n, "src")
+		w.srcRef(n, "src", RefMedia)
 		w.block(n)
 		return
 	case "pre", "listing", "xmp", "plaintext":
@@ -361,7 +372,7 @@ func (w *walker) element(n *dom.Node) {
 		return
 	case "form":
 		if a, _ := n.Attr("action"); strings.TrimSpace(a) != "" && !isScriptURL(a) {
-			w.external(a)
+			w.external(a, RefForm)
 		}
 		w.block(n)
 		return
@@ -814,7 +825,7 @@ func (w *walker) script(n *dom.Node) {
 	default:
 		lang = ""
 	}
-	w.srcRef(n, "src")
+	w.srcRef(n, "src", RefScript)
 	w.storedCode(n, lang, gofastcore.StoredMacro)
 }
 
@@ -880,7 +891,7 @@ func (w *walker) input(n *dom.Node) {
 	typ = strings.ToLower(strings.TrimSpace(typ))
 	switch typ {
 	case "image":
-		w.srcRef(n, "src")
+		w.srcRef(n, "src", RefPicture)
 		if alt, _ := n.Attr("alt"); alt != "" {
 			w.buf.add(alt, dom.Normal, n.Display, false)
 		}
@@ -960,21 +971,22 @@ func (w *walker) activeAttrs(n *dom.Node) {
 	}
 }
 
-// srcRef counts a resource the element loads from elsewhere.
-func (w *walker) srcRef(n *dom.Node, attr string) {
+// srcRef counts a resource of the given kind the element loads from
+// elsewhere.
+func (w *walker) srcRef(n *dom.Node, attr string, kind Ref) {
 	v, ok := n.Attr(attr)
 	v = strings.TrimSpace(v)
 	if !ok || v == "" || isScriptURL(v) || hasScheme(v, "data") {
 		return
 	}
-	w.external(v)
+	w.external(v, kind)
 }
 
-// external counts a reference to a resource, unless it is inside the
-// container the page is in.
-func (w *walker) external(ref string) {
+// external counts a reference to a resource of the given kind, unless it
+// is inside the container the page is in.
+func (w *walker) external(ref string, kind Ref) {
 	if w.cfg.Internal != nil && w.cfg.Internal(strings.TrimSpace(ref)) {
 		return
 	}
-	w.res.External++
+	w.res.External[kind]++
 }

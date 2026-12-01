@@ -2,6 +2,16 @@
 
 ## Unreleased
 
+- **`input.external_reference` is worded by core's
+  `ExternalReferenceMessage`**, as in every library, and names the kinds
+  of reference found, in the words go-fast-odf uses for the same things:
+  `3 references to files or addresses outside the document (linked
+  pictures, a script); nothing was fetched`, where it said `3 resources
+  loaded from elsewhere, not counting hyperlinks; nothing was fetched`.
+  A `<meta http-equiv=refresh>` with an address is `an address to reload
+  from`, as go-fast-odf words a document's instruction to reload from an
+  address. Counts do not change. Over the corpus, the message of the 97
+  files that have one changes (68 dev, 29 held-out); nothing else does.
 - **Pins go-fast-core v0.1.33** (after v0.1.31). The pin alone changes
   no output: over the public corpus (10,313 dev and 3,414 held-out
   files) and the repository's test data, with spans on and off, every
