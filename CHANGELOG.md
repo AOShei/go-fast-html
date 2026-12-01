@@ -2,6 +2,17 @@
 
 ## Unreleased
 
+- **Structured data is `structured_data`, not `macro`** (audit H13; core
+  v0.2.0's `StoredStructuredData`). A script element holding JSON
+  (JSON-LD, `application/ld+json`, or another JSON data island) is
+  stored as `structured_data`: it is data for programs, and filtering out
+  macros no longer drops it. Microdata and RDFa values a page gives
+  programs and does not show (`<meta itemprop content>`, `<link itemprop
+  href>`, RDFa `content` on an element with `property`, outside the
+  head's `<meta>`) were dropped; they are now stored `paragraph` blocks,
+  `structured_data`, named by their property. Over the corpus: JSON
+  scripts change kind in 4 dev files (10 blocks) and 5 held-out files;
+  no file has a microdata or RDFa value that is not shown.
 - **The nesting bound raises `limit.exceeded`** (audit H2; core's
   Bounded input: a fixed bound that cuts is `limit.exceeded`, severity
   error, never a library's own code). Elements nested deeper than

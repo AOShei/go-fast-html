@@ -201,6 +201,7 @@ func (w *walker) node(n *dom.Node) {
 func (w *walker) element(n *dom.Node) {
 	w.activeAttrs(n)
 	w.attrNotes(n)
+	w.itemValue(n)
 	if n.NS != dom.HTML {
 		if n.NS == dom.SVG {
 			switch n.Name {
@@ -836,12 +837,65 @@ func (w *walker) script(n *dom.Node) {
 	case typ == "" || strings.Contains(typ, "javascript") || strings.Contains(typ, "ecmascript") || typ == "module" || typ == "text/jscript" || typ == "text/livescript":
 		w.res.Active[ActScript]++
 	case strings.Contains(typ, "json"):
-		lang = "json"
+		// JSON-LD, or another JSON data island: data a page carries for
+		// programs, not code to run.
+		w.srcRef(n, "src", RefScript)
+		w.storedCode(n, "json", gofastcore.StoredStructuredData)
+		return
 	default:
 		lang = ""
 	}
 	w.srcRef(n, "src", RefScript)
 	w.storedCode(n, lang, gofastcore.StoredMacro)
+}
+
+// itemValue stores a value a page gives a program and does not show,
+// with its name: a microdata <meta itemprop content> or <link itemprop
+// href>, and an RDFa content attribute (which a program reads instead of
+// the element's text). A head's <meta property> is page metadata, not
+// this.
+func (w *walker) itemValue(n *dom.Node) {
+	if n.NS != dom.HTML {
+		return
+	}
+	var name, attr string
+	switch {
+	case n.Name == "meta":
+		if p, ok := n.Attr("itemprop"); ok {
+			name, attr = p, "content"
+		} else if p, ok := n.Attr("property"); ok && !w.inHead {
+			name, attr = p, "content"
+		}
+	case n.Name == "link":
+		if p, ok := n.Attr("itemprop"); ok {
+			name, attr = p, "href"
+		}
+	default:
+		if p, ok := n.Attr("property"); ok {
+			if _, has := n.Attr("content"); has {
+				name, attr = p, "content"
+			}
+		}
+	}
+	if name = cleanRef(name); name == "" {
+		return
+	}
+	for _, a := range n.Attrs {
+		if a.Name != attr {
+			continue
+		}
+		v := w.prose(a.Value, false)
+		if attr == "href" {
+			v = cleanRef(a.Value)
+		}
+		if strings.TrimSpace(v) == "" {
+			return
+		}
+		w.store(gofastcore.Block{Kind: gofastcore.KindParagraph, Text: v,
+			Attrs: map[string]string{gofastcore.AttrStored: gofastcore.StoredStructuredData, gofastcore.AttrName: name},
+			Loc:   w.loc(a.ValStart, a.ValEnd, w.anchorOf(n))})
+		return
+	}
 }
 
 // StoredStylesheet is the Attrs["stored"] value of the text of a style

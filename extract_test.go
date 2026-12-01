@@ -633,3 +633,30 @@ func TestDepthBound(t *testing.T) {
 		t.Errorf("text %q", text)
 	}
 }
+
+// TestStructuredData: JSON-LD (and any JSON a script element holds) and
+// the microdata and RDFa values a page does not show are data for
+// programs: stored as structured_data, never as a macro, with no active
+// content counted.
+func TestStructuredData(t *testing.T) {
+	src := `<head><meta property="og:title" content="Head OG"><script type="application/ld+json">{"@type": "Article"}</script></head>` +
+		`<body><div itemscope itemtype="https://schema.org/Article"><meta itemprop="datePublished" content="2026-12-01">` +
+		`<link itemprop="url" href="https://example.org/a"><span property="dc:date" content="2026-11-30">yesterday</span>` +
+		`<p itemprop="name">Shown</p></div></body>`
+	doc := extract(t, src, nil)
+	var got []string
+	for _, b := range doc.AllBlocks() {
+		if s := b.Attrs[gofastcore.AttrStored]; s != "" {
+			got = append(got, s+":"+b.Attrs[gofastcore.AttrName]+"="+b.Text)
+		}
+	}
+	want := `structured_data:={"@type": "Article"}|structured_data:datePublished=2026-12-01|structured_data:url=https://example.org/a|structured_data:dc:date=2026-11-30`
+	if strings.Join(got, "|") != want {
+		t.Errorf("stored\n got %q\nwant %q", strings.Join(got, "|"), want)
+	}
+	for _, w := range doc.Warnings {
+		if w.Code == gofastcore.WarnInputActiveContent {
+			t.Errorf("active content: %s", w.Message)
+		}
+	}
+}
