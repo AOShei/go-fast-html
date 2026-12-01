@@ -558,3 +558,105 @@ func TestXHTML(t *testing.T) {
 		t.Errorf("as html: %+v", doc.Parts[0].Blocks)
 	}
 }
+
+// TestActiveContentMessage: input.active_content is worded by core's
+// ActiveContentMessage: each kind with its number, which are read as text
+// into the stored part, and that none of it is run.
+func TestActiveContentMessage(t *testing.T) {
+	doc := extract(t, `<script>a()</script><script src=b.js></script><p onclick="f()"><a href="javascript:g()">x</a></p>`, nil)
+	var got []string
+	for _, w := range doc.Warnings {
+		if w.Code == gofastcore.WarnInputActiveContent {
+			got = append(got, w.Severity.String()+": "+w.Message)
+		}
+	}
+	want := "info: 2 scripts (read as text into the stored part), 1 address that runs a script (javascript:, vbscript:), 1 event handler attribute; none of it is run"
+	if len(got) != 1 || got[0] != want {
+		t.Errorf("got %q\nwant %q", got, want)
+	}
+}
+
+// TestOneWarningPerCode: a shared code is raised once on a part (core's
+// README, Warnings), its messages joined, at the highest severity;
+// part.no_text is info.
+func TestOneWarningPerCode(t *testing.T) {
+	// Bytes not valid UTF-8, and a character reference to no character.
+	doc := extractAs(t, "html", "<meta charset=utf-8><p>a\xff b &#0; c</p>", nil)
+	var got []string
+	for _, w := range doc.Parts[0].Warnings {
+		if w.Code == gofastcore.WarnTextUnmappedGlyphs {
+			got = append(got, w.Message)
+		}
+	}
+	if len(got) != 1 || !strings.Contains(got[0], "not valid UTF-8") || !strings.Contains(got[0], "character reference") {
+		t.Errorf("text.unmapped_glyphs: %q", got)
+	}
+	ws := []gofastcore.Warning{
+		{Code: "a", Severity: gofastcore.SeverityInfo, Message: "x"},
+		{Code: gofastcore.WarnLimitExceeded, Severity: gofastcore.SeverityError, Message: "l1"},
+		{Code: "a", Severity: gofastcore.SeverityWarning, Message: "y"},
+		{Code: gofastcore.WarnLimitExceeded, Severity: gofastcore.SeverityError, Message: "l2"},
+		{Code: "a", Severity: gofastcore.SeverityInfo, Message: "x"},
+	}
+	if out := fmt.Sprint(oneWarningPerCode(ws)); out != "[{a warning x; y} {limit.exceeded error l1} {limit.exceeded error l2}]" {
+		t.Errorf("merged: %s", out)
+	}
+	for _, src := range []string{"", "<p> </p>"} {
+		doc := extract(t, src, nil)
+		for _, w := range doc.Parts[0].Warnings {
+			if w.Code == gofastcore.WarnPartNoText && w.Severity != gofastcore.SeverityInfo {
+				t.Errorf("%q: part.no_text %v", src, w.Severity)
+			}
+		}
+	}
+}
+
+// TestDepthBound: elements nested past Extractor.MaxDepth give
+// limit.exceeded (error) with their number, as every fixed bound that
+// cuts does; the text is all there.
+func TestDepthBound(t *testing.T) {
+	src := strings.Repeat("<div>", 20) + "<p>deep <b>text</b></p>" + strings.Repeat("</div>", 20)
+	doc, err := (&Extractor{Format: "html", MaxDepth: 10}).Extract(context.Background(), strings.NewReader(src), int64(len(src)), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var got []string
+	for _, w := range doc.Parts[0].Warnings {
+		if w.Code == gofastcore.WarnLimitExceeded || w.Code == WarnNestingFlattened {
+			got = append(got, w.Code+"/"+w.Severity.String()+": "+w.Message)
+		}
+	}
+	if len(got) != 1 || !strings.HasPrefix(got[0], "limit.exceeded/error: elements are nested deeper than the limit (Extractor.MaxDepth, 10)") {
+		t.Errorf("warnings %q", got)
+	}
+	if text := doc.Parts[0].Blocks[0].Text; !strings.Contains(text, "deep") || !strings.Contains(text, "text") {
+		t.Errorf("text %q", text)
+	}
+}
+
+// TestStructuredData: JSON-LD (and any JSON a script element holds) and
+// the microdata and RDFa values a page does not show are data for
+// programs: stored as structured_data, never as a macro, with no active
+// content counted.
+func TestStructuredData(t *testing.T) {
+	src := `<head><meta property="og:title" content="Head OG"><script type="application/ld+json">{"@type": "Article"}</script></head>` +
+		`<body><div itemscope itemtype="https://schema.org/Article"><meta itemprop="datePublished" content="2026-12-01">` +
+		`<link itemprop="url" href="https://example.org/a"><span property="dc:date" content="2026-11-30">yesterday</span>` +
+		`<p itemprop="name">Shown</p></div></body>`
+	doc := extract(t, src, nil)
+	var got []string
+	for _, b := range doc.AllBlocks() {
+		if s := b.Attrs[gofastcore.AttrStored]; s != "" {
+			got = append(got, s+":"+b.Attrs[gofastcore.AttrName]+"="+b.Text)
+		}
+	}
+	want := `structured_data:={"@type": "Article"}|structured_data:datePublished=2026-12-01|structured_data:url=https://example.org/a|structured_data:dc:date=2026-11-30`
+	if strings.Join(got, "|") != want {
+		t.Errorf("stored\n got %q\nwant %q", strings.Join(got, "|"), want)
+	}
+	for _, w := range doc.Warnings {
+		if w.Code == gofastcore.WarnInputActiveContent {
+			t.Errorf("active content: %s", w.Message)
+		}
+	}
+}

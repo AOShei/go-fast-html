@@ -93,8 +93,8 @@ func (e *Extractor) subtitles(ctx context.Context, doc *gofastcore.Document, src
 	}
 	if cut {
 		part.Warn(gofastcore.SeverityError, gofastcore.WarnLimitExceeded,
-			fmt.Sprintf("the limit on decoded bytes was reached; the rest of the input was not read (%d bytes)",
-				int64(len(src))-source(len(decoded))))
+			gofastcore.DecodeLimitMessage(fmt.Sprintf("the rest of the input was not read (%d bytes)",
+				int64(len(src))-source(len(decoded)))))
 	}
 
 	var (
@@ -249,7 +249,7 @@ func (e *Extractor) subtitles(ctx context.Context, doc *gofastcore.Document, src
 			replacedMessage(c.replaced))
 	}
 	if len(part.Blocks) == 0 && !cut && !spent {
-		part.Warn(gofastcore.SeverityWarning, gofastcore.WarnPartNoText, "no text")
+		part.Warn(gofastcore.SeverityInfo, gofastcore.WarnPartNoText, "no text")
 	}
 	part.Finish()
 	doc.Parts = append(doc.Parts, part)

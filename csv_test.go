@@ -313,7 +313,7 @@ func TestCSVBounds(t *testing.T) {
 	src := strings.Repeat("a,b\n", 100)
 	doc = csvDoc(t, &Extractor{Format: "csv"}, "", src, &gofastcore.Options{Limits: gofastcore.Limits{MaxTextBytes: gofastcore.BlockCost + 34*10}})
 	w = csvWarnings(doc, gofastcore.WarnLimitExceeded)
-	if want := "the limit on the amount of text was reached; the sheet is cut off there (90 rows not read)"; len(w) != 1 || w[0] != want {
+	if want := "the limit on text (Limits.MaxTextBytes) was reached; the sheet is cut off there (90 rows not read)"; len(w) != 1 || w[0] != want {
 		t.Errorf("budget: %q", w)
 	}
 	if rows := csvRows(t, doc); len(rows) != 10 || len(csvWarnings(doc, gofastcore.WarnPartNoText)) != 0 {

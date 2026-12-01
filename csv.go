@@ -69,7 +69,7 @@ func (e *Extractor) csv(ctx context.Context, doc *gofastcore.Document, src []byt
 	}
 	if cut {
 		part.Warn(gofastcore.SeverityError, gofastcore.WarnLimitExceeded,
-			"the limit on decoded bytes was reached; the rest of the input was not read")
+			gofastcore.DecodeLimitMessage("the rest of the input was not read"))
 	}
 
 	body := decoded
@@ -121,7 +121,7 @@ func (e *Extractor) csv(ctx context.Context, doc *gofastcore.Document, src []byt
 			textCutMessage(part.Kind)+" ("+count(res.rowsLeft, "row", "rows")+" not read)")
 	}
 	if len(part.Blocks) == 0 && !cut && !res.budget {
-		part.Warn(gofastcore.SeverityWarning, gofastcore.WarnPartNoText, "no text")
+		part.Warn(gofastcore.SeverityInfo, gofastcore.WarnPartNoText, "no text")
 	}
 	part.Finish()
 	doc.Parts = append(doc.Parts, part)

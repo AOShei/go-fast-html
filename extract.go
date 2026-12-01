@@ -43,7 +43,7 @@ const (
 //	input.active_content      the page has scripts, event handler attributes
 //	                          or javascript: addresses; script text is read
 //	                          as data into the stored part, and nothing is
-//	                          run
+//	                          run (core's ActiveContentMessage)
 //	input.external_reference  the page loads resources from elsewhere:
 //	                          pictures, stylesheets, scripts, frames, a
 //	                          refresh to another address, a form's target;
@@ -83,10 +83,12 @@ const (
 	// and it was ignored. An EPUB has one such warning for all its
 	// chapters, with their number and the labels.
 	WarnCharsetUnsupported = "html.charset_unsupported"
-	// WarnNestingFlattened: elements are nested deeper than the limit.
-	// Below it, elements were placed beside each other instead of inside
-	// each other; their text is all there, and the reasons it is hidden
-	// are kept, but the blocks there may be joined or split differently.
+	// WarnNestingFlattened was raised when elements were nested deeper
+	// than the limit.
+	//
+	// Deprecated: since v0.9.0 that bound raises gofastcore's
+	// limit.exceeded (severity error), which names what was flattened, as
+	// every fixed bound that cuts does; this code is no longer raised.
 	WarnNestingFlattened = "html.nesting_flattened"
 	// WarnMetadataTruncated was raised by v0.1.1 and earlier when a
 	// metadata value was cut or declarations were left out.
@@ -321,6 +323,47 @@ func (e *Extractor) ExtractFile(ctx context.Context, path string, opts *gofastco
 // read is a document of its format: tag soup is recovered from the way
 // browsers recover from it.
 func (e *Extractor) Extract(ctx context.Context, r io.ReaderAt, size int64, opts *gofastcore.Options) (*gofastcore.Document, error) {
+	doc, err := e.extract(ctx, r, size, opts)
+	if doc != nil {
+		// A shared code is raised once on a part or on the document (core's
+		// README, Warnings).
+		doc.Warnings = oneWarningPerCode(doc.Warnings)
+		for i := range doc.Parts {
+			doc.Parts[i].Warnings = oneWarningPerCode(doc.Parts[i].Warnings)
+		}
+	}
+	return doc, err
+}
+
+// oneWarningPerCode makes the warnings with one code, but for
+// limit.exceeded (one for each bound reached) and warnings.omitted, one
+// warning where the first was: its messages joined with "; ", each said
+// once, at the highest of their severities.
+func oneWarningPerCode(ws []gofastcore.Warning) []gofastcore.Warning {
+	out := ws[:0]
+	for _, w := range ws {
+		j := -1
+		if w.Code != gofastcore.WarnLimitExceeded && w.Code != gofastcore.WarnWarningsOmitted {
+			for k := range out {
+				if out[k].Code == w.Code {
+					j = k
+					break
+				}
+			}
+		}
+		if j < 0 {
+			out = append(out, w)
+			continue
+		}
+		if !strings.Contains("; "+out[j].Message+"; ", "; "+w.Message+"; ") {
+			out[j].Message += "; " + w.Message
+		}
+		out[j].Severity = max(out[j].Severity, w.Severity)
+	}
+	return out
+}
+
+func (e *Extractor) extract(ctx context.Context, r io.ReaderAt, size int64, opts *gofastcore.Options) (*gofastcore.Document, error) {
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
@@ -436,7 +479,7 @@ func (e *Extractor) Extract(ctx context.Context, r io.ReaderAt, size int64, opts
 // tally collects what the pages of a document found that concerns the
 // document as a whole.
 type tally struct {
-	active        int
+	active        blocks.Acts
 	external      blocks.Refs
 	meta          metaCuts
 	charsets      []string           // declared encodings not decoded, each once
@@ -518,9 +561,8 @@ func (t *tally) finish(doc *gofastcore.Document) {
 		doc.Warn(gofastcore.SeverityWarning, WarnCharsetUnsupported,
 			fmt.Sprintf("%d chapters declare an encoding that is not decoded (%s); they were read as windows-1252", pages, strings.Join(list, ", ")))
 	}
-	if t.active > 0 {
-		doc.Warn(gofastcore.SeverityInfo, gofastcore.WarnInputActiveContent,
-			fmt.Sprintf("%d scripts, event handler attributes or javascript: addresses; script text is read as data into the stored part, and nothing is run", t.active))
+	if msg := gofastcore.ActiveContentMessage(t.active.Items()); msg != "" {
+		doc.Warn(gofastcore.SeverityInfo, gofastcore.WarnInputActiveContent, msg)
 	}
 	if n := t.external.Total(); n > 0 {
 		doc.Warn(gofastcore.SeverityWarning, gofastcore.WarnInputExternalReference,
@@ -620,7 +662,7 @@ func (e *Extractor) page(ctx context.Context, src []byte, format string, pc page
 	}
 	if cut {
 		part.Warn(gofastcore.SeverityError, gofastcore.WarnLimitExceeded,
-			"the limit on decoded bytes was reached; the rest of the input was not read")
+			gofastcore.DecodeLimitMessage("the rest of the input was not read"))
 	}
 
 	if format == "txt" {
@@ -630,11 +672,11 @@ func (e *Extractor) page(ctx context.Context, src []byte, format string, pc page
 		}
 		if spent {
 			part.Warn(gofastcore.SeverityError, gofastcore.WarnLimitExceeded,
-				"the limit on the amount of text was reached; the body is cut off there")
+				gofastcore.TextLimitMessage("the body is cut off there"))
 		}
 		cut = cut || spent
 		if len(part.Blocks) == 0 && !cut {
-			part.Warn(gofastcore.SeverityWarning, gofastcore.WarnPartNoText, "no text")
+			part.Warn(gofastcore.SeverityInfo, gofastcore.WarnPartNoText, "no text")
 		}
 		part.Finish()
 		return nil, nil
@@ -669,7 +711,7 @@ func (e *Extractor) page(ctx context.Context, src []byte, format string, pc page
 		if h.Cut && !cut {
 			cut = true
 			part.Warn(gofastcore.SeverityError, gofastcore.WarnLimitExceeded,
-				"the limit on decoded bytes was reached while the Markdown was rendered; the rest was not read")
+				gofastcore.DecodeLimitMessage("while the Markdown was rendered; the rest was not read"))
 		}
 		page = h.B
 		source = func(i int) int64 { return m.Source(h.Source(i)) }
@@ -700,9 +742,11 @@ func (e *Extractor) page(ctx context.Context, src []byte, format string, pc page
 // the walk, the bounds of the tree builder reached, and whether elements
 // were nested deeper than the limit.
 type walked struct {
-	res     *blocks.Result
-	caps    dom.Caps
-	limited bool
+	res  *blocks.Result
+	caps dom.Caps
+	// flattened counts the elements at the depth limit, whose content
+	// was read side by side.
+	flattened int
 	// replaced counts the character references to no character read as
 	// U+FFFD, in the page and the Markdown it was made of; those in
 	// iframe srcdoc documents are in res.FrameReplaced.
@@ -730,7 +774,7 @@ func (e *Extractor) walk(ctx context.Context, page []byte, source func(int) int6
 	if err != nil {
 		return walked{}, err
 	}
-	return walked{res: res, caps: tree.Caps, limited: tree.Limited, replaced: tree.Replaced}, nil
+	return walked{res: res, caps: tree.Caps, flattened: tree.Flattened, replaced: tree.Replaced}, nil
 }
 
 // report adds to part, whose blocks are set, the warnings of what the
@@ -739,22 +783,21 @@ func (e *Extractor) walk(ctx context.Context, page []byte, source func(int) int6
 // the whole document goes to t.
 func (e *Extractor) report(part *gofastcore.Part, w walked, cut bool, pc pageConfig, t *tally) {
 	opts, res := pc.opts, w.res
-	if w.limited {
-		part.Warn(gofastcore.SeverityWarning, WarnNestingFlattened,
-			"elements are nested deeper than the limit; below it they were read side by side")
+	if n := w.flattened + res.FrameFlattened; n > 0 {
+		// A bound that cuts the structure: limit.exceeded (core's README,
+		// Bounded input), naming what was flattened.
+		part.Warn(gofastcore.SeverityError, gofastcore.WarnLimitExceeded,
+			fmt.Sprintf("elements are nested deeper than the limit (Extractor.MaxDepth, %d) or more than %d are open at once: the content of %s at the limit was placed beside it, not inside; the text is all there, with its display reasons, but not the nesting below the limit",
+				e.maxDepth(), dom.DefaultMaxStack, count(n, "element", "elements")))
 	}
 	if res.FrameDepth {
 		part.Warn(gofastcore.SeverityError, gofastcore.WarnLimitExceeded,
 			"an iframe srcdoc document is nested at the depth limit and was not read")
 	}
-	if res.FrameFlattened && !w.limited {
-		part.Warn(gofastcore.SeverityWarning, WarnNestingFlattened,
-			"elements are nested deeper than the limit; below it they were read side by side")
-	}
 	if res.FrameDecode && !cut {
 		cut = true
 		part.Warn(gofastcore.SeverityError, gofastcore.WarnLimitExceeded,
-			"the limit on decoded bytes was reached in an iframe srcdoc document; the rest of it was not read")
+			gofastcore.DecodeLimitMessage("in an iframe srcdoc document; the rest of it was not read"))
 	}
 	caps := w.caps
 	caps.Add(res.FrameCaps)
@@ -767,7 +810,7 @@ func (e *Extractor) report(part *gofastcore.Part, w walked, cut bool, pc pageCon
 		part.Warn(gofastcore.SeverityError, gofastcore.WarnLimitExceeded,
 			textCutMessage(part.Kind)+w.left)
 	}
-	t.active += res.Active
+	t.active.Add(&res.Active)
 	t.external.Add(&res.External)
 	if !pc.chapter && !pc.notebook {
 		// An EPUB chapter's metadata is not the document's: only its
@@ -788,9 +831,9 @@ func (e *Extractor) report(part *gofastcore.Part, w walked, cut bool, pc pageCon
 	}
 	t.stored = append(t.stored, res.Stored...)
 	if n := res.ImageBudget; n > 0 {
-		msg := "the limit on decoded bytes was reached; 1 data: image was not decoded and has no ID or data"
+		msg := gofastcore.DecodeLimitMessage("1 data: image was not decoded and has no ID or data")
 		if n > 1 {
-			msg = fmt.Sprintf("the limit on decoded bytes was reached; %d data: images were not decoded and have no ID or data", n)
+			msg = gofastcore.DecodeLimitMessage(fmt.Sprintf("%d data: images were not decoded and have no ID or data", n))
 		}
 		part.Warn(gofastcore.SeverityError, gofastcore.WarnLimitExceeded, msg)
 	}
@@ -815,16 +858,16 @@ func (e *Extractor) report(part *gofastcore.Part, w walked, cut bool, pc pageCon
 		case res.Images > 0:
 			part.Warn(gofastcore.SeverityWarning, gofastcore.WarnPartImageOnly, fmt.Sprintf("%d images, no text", res.Images))
 		default:
-			part.Warn(gofastcore.SeverityWarning, gofastcore.WarnPartNoText, "no text and no images")
+			part.Warn(gofastcore.SeverityInfo, gofastcore.WarnPartNoText, "no text and no images")
 		}
 	}
 	part.Finish()
 }
 
 // textCutMessage is the message of the warning that the text budget cut
-// a part of kind k off.
+// a part of kind k off, worded as every go-fast library words it.
 func textCutMessage(k gofastcore.PartKind) string {
-	return "the limit on the amount of text was reached; the " + k.String() + " is cut off there"
+	return gofastcore.TextLimitMessage("the " + k.String() + " is cut off there")
 }
 
 // count says n of a thing: "1 image", "2 images".
@@ -938,4 +981,13 @@ func releaseInput(b []byte) {
 	}
 	b = b[:cap(b)]
 	inputPools[c].Put(&b)
+}
+
+// maxDepth is the bound on element nesting: Extractor.MaxDepth, or
+// DefaultMaxDepth.
+func (e *Extractor) maxDepth() int {
+	if e.MaxDepth > 0 {
+		return e.MaxDepth
+	}
+	return DefaultMaxDepth
 }

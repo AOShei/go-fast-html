@@ -140,8 +140,9 @@ func TestActiveAndMeta(t *testing.T) {
 		<meta http-equiv=refresh content="0; url=http://x"><link rel=stylesheet href=s.css></head>
 		<body onload="x()"><a href="javascript:void(0)">j</a><a href=" java&#9;script:x">k</a>
 		<script type="application/ld+json">{"a":1}</script></body>`, Config{})
-	if r.Active != 3 {
-		t.Errorf("active %d", r.Active)
+	// onload, and two script addresses; the JSON script is no code.
+	if r.Active != (Acts{ActHandler: 1, ActAddress: 2}) {
+		t.Errorf("active %v", r.Active)
 	}
 	if r.External.Total() != 2 || r.External[RefReload] != 1 || r.External[RefStylesheet] != 1 || r.Stylesheets != 1 {
 		t.Errorf("external %v stylesheets %d", r.External, r.Stylesheets)
@@ -154,7 +155,7 @@ func TestActiveAndMeta(t *testing.T) {
 	}
 	last := r.Stored[len(r.Stored)-1]
 	if last.Kind != gofastcore.KindCode || last.Attrs[gofastcore.AttrLanguage] != "json" || last.Display != 0 ||
-		last.Attrs[gofastcore.AttrStored] != gofastcore.StoredMacro {
+		last.Attrs[gofastcore.AttrStored] != gofastcore.StoredStructuredData {
 		t.Errorf("json script %+v", last)
 	}
 	long := strings.Repeat("x", MaxMeta+10)

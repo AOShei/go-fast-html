@@ -2,6 +2,62 @@
 
 ## Unreleased
 
+- **MHTML: an unknown transfer encoding is `input.repaired` at
+  warning**, as go-fast-email gives it: the part is read undecoded and
+  may be read wrong. It was info. The message names the encodings (up
+  to 8). The damage an MHTML file has is one `input.repaired` for the
+  document, each kind in the order met (the order varied from run to run
+  before: the kinds were kept in a map). No corpus file changes.
+- **Structured data is `structured_data`, not `macro`** (audit H13; core
+  v0.2.0's `StoredStructuredData`). A script element holding JSON
+  (JSON-LD, `application/ld+json`, or another JSON data island) is
+  stored as `structured_data`: it is data for programs, and filtering out
+  macros no longer drops it. Microdata and RDFa values a page gives
+  programs and does not show (`<meta itemprop content>`, `<link itemprop
+  href>`, RDFa `content` on an element with `property`, outside the
+  head's `<meta>`) were dropped; they are now stored `paragraph` blocks,
+  `structured_data`, named by their property. Over the corpus: JSON
+  scripts change kind in 4 dev files (10 blocks) and 5 held-out files;
+  no file has a microdata or RDFa value that is not shown.
+- **The nesting bound raises `limit.exceeded`** (audit H2; core's
+  Bounded input: a fixed bound that cuts is `limit.exceeded`, severity
+  error, never a library's own code). Elements nested deeper than
+  `Extractor.MaxDepth` (default 512), or more than 4,096 open at once,
+  have their content read side by side below the bound; that gave
+  `html.nesting_flattened` (warning) with no number. It now gives
+  `limit.exceeded` naming the bound and counting the elements at it.
+  `html.nesting_flattened` is no longer raised: the new warning says all
+  it said and more, so it adds nothing; the constant `WarnNestingFlattened`
+  is deprecated. Over the corpus, 2 dev files (XML read as HTML) change
+  code and message; no held-out file reaches the bound.
+- **Core v0.2.0's rules for warnings.** `part.no_text` is info (nothing
+  is missing from the output: the part has none), where it was a
+  warning. A shared code is raised once on a part or on the document: a
+  part that could have two (bytes not valid in the encoding and
+  character references to no character, both `text.unmapped_glyphs`; a
+  WebVTT file without its signature and with a block that is not a cue,
+  both `input.repaired`) now has one, its messages joined with "; " at
+  the higher severity; `limit.exceeded` stays one for each bound. Over
+  the corpus: `part.no_text` becomes info in 5 dev files (and 1
+  held-out); 8 dev WebVTT files (2 held-out) have their two
+  `input.repaired` joined in one; nothing else changes.
+- **One wording for the budgets and active content** (core v0.2.0's
+  helpers). Every `limit.exceeded` of the text budget and of the decode
+  budget is worded by `TextLimitMessage` and `DecodeLimitMessage`: "the
+  limit on text (Limits.MaxTextBytes) was reached; the body is cut off
+  there", where it said "the limit on the amount of text was reached;
+  ...", and the same for decoded bytes. `input.active_content` is worded
+  by `ActiveContentMessage`, each kind with its number: "2 scripts (read
+  as text into the stored part), 1 event handler attribute; none of it is
+  run", where it gave one number for all ("3 scripts, event handler
+  attributes or javascript: addresses; script text is read as data into
+  the stored part, and nothing is run"). An EPUB's or MHTML file's script
+  files are a kind of their own. Counts do not change.
+- **Pins go-fast-core v0.2.0 (schema 0.3).** Documents now say
+  `schema_version` 0.3. The pin alone changes nothing else: over the
+  public corpus (10,313 dev and 3,414 held-out files) every document is
+  the same but for that number. The rules and helpers of v0.2.0 are
+  taken up in the commits that follow.
 - **Structured data costs less** (the regressions the 2026-12-01
   benchmark found after JSON and YAML stopped being cut by size). Output
   is byte for byte the same over the whole public corpus (13,727 files),

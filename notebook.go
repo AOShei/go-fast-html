@@ -146,14 +146,14 @@ func (e *Extractor) notebook(ctx context.Context, doc *gofastcore.Document, src 
 	}
 	if r.attachOver > 0 {
 		part.Warn(gofastcore.SeverityError, gofastcore.WarnLimitExceeded,
-			"the limit on decoded bytes was reached; "+count(r.attachOver, "attached image has", "attached images have")+" no data")
+			gofastcore.DecodeLimitMessage(count(r.attachOver, "attached image has", "attached images have")+" no data"))
 	}
 	if r.decodeCut {
 		part.Warn(gofastcore.SeverityError, gofastcore.WarnLimitExceeded,
-			"the limit on decoded bytes was reached; the rest of the notebook was not read"+r.left)
+			gofastcore.DecodeLimitMessage("the rest of the notebook was not read"+r.left))
 	}
 	part.Blocks = r.agg.Blocks
-	e.report(&part, walked{res: r.agg, caps: r.caps, limited: r.limited, left: r.left, replaced: r.replaced}, r.decodeCut, r.pc, t)
+	e.report(&part, walked{res: r.agg, caps: r.caps, flattened: r.flattened, left: r.left, replaced: r.replaced}, r.decodeCut, r.pc, t)
 	doc.Parts = append(doc.Parts, part)
 	if len(t.stored) > 0 && opts.Parts == (gofastcore.PartRange{}) {
 		stored := gofastcore.Part{Kind: gofastcore.PartStored, Number: 2, Blocks: t.stored}
@@ -178,7 +178,7 @@ type nbReader struct {
 	agg       *blocks.Result // what the walks of the cells found
 	caps      dom.Caps
 	replaced  int // character references read as U+FFFD (walked.replaced)
-	limited   bool
+	flattened int
 	decodeCut bool   // the decode budget ran out
 	left      string // the cells not read, for the warning
 	// wrongType counts the values of the wrong JSON type, not read.
@@ -729,7 +729,7 @@ func (r *nbReader) merge(w walked) {
 	a, s := r.agg, w.res
 	a.Blocks = append(a.Blocks, s.Blocks...)
 	a.Cut = a.Cut || s.Cut
-	a.Active += s.Active
+	a.Active.Add(&s.Active)
 	a.External.Add(&s.External)
 	a.ImageData += s.ImageData
 	a.ImageBudget += s.ImageBudget
@@ -740,13 +740,13 @@ func (r *nbReader) merge(w walked) {
 	a.Stylesheets += s.Stylesheets
 	a.Stored = append(a.Stored, s.Stored...)
 	a.FrameDepth = a.FrameDepth || s.FrameDepth
-	a.FrameFlattened = a.FrameFlattened || s.FrameFlattened
+	a.FrameFlattened += s.FrameFlattened
 	a.FrameDecode = a.FrameDecode || s.FrameDecode
 	a.FrameCaps.Add(s.FrameCaps)
 	a.FrameReplaced += s.FrameReplaced
 	r.caps.Add(w.caps)
 	r.replaced += w.replaced
-	r.limited = r.limited || w.limited
+	r.flattened += w.flattened
 }
 
 // terminal reads text written to a terminal as JupyterLab shows it:

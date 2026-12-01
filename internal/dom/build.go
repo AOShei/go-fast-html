@@ -37,8 +37,10 @@ type Doc struct {
 	Root *Node
 	b    *builder // for Release
 	// Limited reports that a nesting bound was reached and the structure
-	// below it was flattened.
-	Limited bool
+	// below it was flattened; Flattened counts the elements at the bound,
+	// whose content was placed beside them rather than inside.
+	Limited   bool
+	Flattened int
 	// Caps reports the other bounds of the builder that were reached.
 	Caps Caps
 	// Replaced counts the character references to no character (&#0;, a
@@ -89,6 +91,7 @@ type builder struct {
 	maxStack int
 	clones   int
 	limited  bool
+	flat     int // elements at the nesting bound
 	caps     Caps
 	skipLF   bool
 	lastEnd  int
@@ -135,7 +138,7 @@ func Parse(ctx context.Context, src []byte, opt Options) (*Doc, error) {
 	}
 	b.lastEnd = len(src)
 	b.popTo(1)
-	return &Doc{Root: b.root, Limited: b.limited, Caps: b.caps, Replaced: b.lx.Replaced, b: b}, nil
+	return &Doc{Root: b.root, Limited: b.limited, Flattened: b.flat, Caps: b.caps, Replaced: b.lx.Replaced, b: b}, nil
 }
 
 func (b *builder) top() *entry { return &b.stack[len(b.stack)-1] }
@@ -257,6 +260,7 @@ func (b *builder) insertAt(t *lexer.Token, ns NS, void bool, parent, ref *Node, 
 			box = n
 		} else {
 			b.limited = true
+			b.flat++
 		}
 	}
 	if void {
@@ -266,6 +270,7 @@ func (b *builder) insertAt(t *lexer.Token, ns NS, void bool, parent, ref *Node, 
 		// Not kept open: the reasons it declares are given to the element
 		// it is in, so that its content keeps them.
 		b.limited = true
+		b.flat++
 		b.top().st.sticky |= st.display()
 		return n
 	}

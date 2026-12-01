@@ -169,7 +169,7 @@ func TestDataBudget(t *testing.T) {
 		t.Fatalf("%d blocks", len(bl))
 	}
 	read := strings.Count(bl[0].Text, "\n") + 1
-	if len(w) != 1 || w[0] != fmt.Sprintf("the limit on the amount of text was reached; the body is cut off there (%d lines not read)", 3000-read) {
+	if len(w) != 1 || w[0] != fmt.Sprintf("the limit on text (Limits.MaxTextBytes) was reached; the body is cut off there (%d lines not read)", 3000-read) {
 		t.Errorf("%q (%d lines read)", w, read)
 	}
 }
