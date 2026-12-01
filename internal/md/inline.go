@@ -23,6 +23,7 @@ const (
 	iLink
 	iImage
 	iStrike
+	iNoteRef // a GFM footnote reference; text is its normalized label
 )
 
 type inode struct {
@@ -92,6 +93,8 @@ type inliner struct {
 	noTick                           map[int]bool
 	noComment, noPI, noCDATA, noDecl bool
 	gfm                              bool
+	// notes are the labels of the footnote definitions (GFM).
+	notes map[string]bool
 	// replaced counts character references read as U+FFFD.
 	replaced *int
 }
@@ -106,8 +109,8 @@ func init() {
 
 // inlines parses the inline content s.
 // replaced counts the character references read as U+FFFD.
-func inlines(s string, refs map[string]Ref, gfm bool, replaced *int) *inode {
-	p := &inliner{s: s, root: &inode{kind: iRoot}, refs: refs, gfm: gfm, replaced: replaced}
+func inlines(s string, refs map[string]Ref, gfm bool, notes map[string]bool, replaced *int) *inode {
+	p := &inliner{s: s, root: &inode{kind: iRoot}, refs: refs, gfm: gfm, notes: notes, replaced: replaced}
 	for p.pos < len(s) {
 		p.step()
 	}
@@ -165,6 +168,20 @@ func (p *inliner) step() {
 			p.pos++
 		}
 	case '[':
+		if p.gfm && len(p.notes) > 0 && p.pos+1 < len(s) && s[p.pos+1] == '^' {
+			// A footnote reference, [^label], to a definition.
+			j := p.pos + 2
+			for j < len(s) && j-p.pos < 1000 && s[j] != ']' && s[j] != '[' && s[j] != ' ' && s[j] != '\t' && s[j] != '\n' {
+				j++
+			}
+			if j < len(s) && s[j] == ']' && j > p.pos+2 {
+				if label := normLabel(s[p.pos+2 : j]); p.notes[label] {
+					p.root.append(&inode{kind: iNoteRef, text: label})
+					p.pos = j + 1
+					return
+				}
+			}
+		}
 		p.pos++
 		p.pushBracket(p.text("["), false)
 	case '!':

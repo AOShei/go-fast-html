@@ -26,6 +26,12 @@ const (
 	// ExtraFrontMatterPrefix begins the Metadata.Extra keys of the front
 	// matter's values that no field of Metadata holds.
 	ExtraFrontMatterPrefix = "front_matter."
+	// ExtraMetaPrefix begins the key of Metadata.Extra under which the
+	// value of a page's <meta name> or <meta property> is, the name as
+	// written after it ("meta.og:title", "meta.DC.date"), for the names
+	// not read into a field of their own (author, keywords, description,
+	// generator).
+	ExtraMetaPrefix = blocks.ExtraMetaPrefix
 	// maxFrontMatterKeys bounds the values of front matter put in the
 	// metadata; the rest are in its block only.
 	maxFrontMatterKeys = 256

@@ -5,6 +5,7 @@ import (
 	"context"
 	"fmt"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"unicode/utf8"
 
@@ -241,6 +242,13 @@ func (e *Extractor) jsonStructure(ctx context.Context, src []byte, m *charset.Ma
 			r := pl.regions[ri]
 			if err != nil || !ok || tok.Start >= r.start {
 				ri++
+				if !r.deep {
+					// Counted, with its path, in input.repaired.
+					if len(s.rawPaths) < 8 && len(s.stack) > 0 {
+						s.rawPaths = append(s.rawPaths, "["+strconv.Itoa(s.stack[0].n)+"]")
+					}
+					s.rawLines++
+				}
 				if !s.event(dEvent{kind: evRaw, start: r.start, end: r.end}) {
 					break
 				}

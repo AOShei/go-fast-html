@@ -120,3 +120,19 @@ func TestAreaLinks(t *testing.T) {
 		t.Errorf("without spans: %s", got)
 	}
 }
+
+// TestCidNotExternal: a cid: or mid: address names a part of the message
+// the page is in (RFC 2392), as an HTML mail body's pictures do: it is
+// not a reference outside the document.
+func TestCidNotExternal(t *testing.T) {
+	doc := extract(t, `<img src="cid:logo1@x" alt=L><img src="MID:m@x/p" alt=M><img src="http://x/y.png" alt=Y>`, nil)
+	var got []string
+	for _, w := range doc.Warnings {
+		if w.Code == gofastcore.WarnInputExternalReference {
+			got = append(got, w.Message)
+		}
+	}
+	if len(got) != 1 || !strings.HasPrefix(got[0], "1 reference to a file or address outside the document (a linked picture)") {
+		t.Errorf("external references: %q", got)
+	}
+}

@@ -573,14 +573,15 @@ func (t *tally) finish(doc *gofastcore.Document) {
 
 // metaCuts counts what the bounds on a page's metadata cut.
 type metaCuts struct {
-	values, authors, keywords int
-	lang                      bool
+	values, authors, keywords, names int
+	lang                             bool
 }
 
 func (m *metaCuts) add(r *blocks.Result) {
 	m.values += r.MetaCut
 	m.authors += r.AuthorsLeftOut
 	m.keywords += r.KeywordsLeftOut
+	m.names += r.MetaNamesLeftOut
 	m.lang = m.lang || r.LangLeftOut
 }
 
@@ -597,6 +598,10 @@ func (m *metaCuts) warn(doc *gofastcore.Document) {
 	if m.keywords > 0 {
 		doc.Warn(gofastcore.SeverityError, gofastcore.WarnLimitExceeded,
 			fmt.Sprintf("the page has more than %d keyword declarations; %s left out", blocks.MaxMetaList, count(m.keywords, "was", "were")))
+	}
+	if m.names > 0 {
+		doc.Warn(gofastcore.SeverityError, gofastcore.WarnLimitExceeded,
+			fmt.Sprintf("meta elements of more than %d names, or with a name longer than %d bytes: %s left out of the metadata", blocks.MaxMetaList, blocks.MaxMetaName-len(blocks.ExtraMetaPrefix), count(m.names, "was", "were")))
 	}
 	if m.lang {
 		doc.Warn(gofastcore.SeverityError, gofastcore.WarnLimitExceeded,
@@ -824,6 +829,11 @@ func (e *Extractor) report(part *gofastcore.Part, w walked, cut bool, pc pageCon
 	}
 	if res.Controls > 0 {
 		part.Warn(gofastcore.SeverityInfo, gofastcore.WarnTextControlCharactersRemoved, controlsMessage(res.Controls, "the text"))
+	}
+	// Worded as go-fast-xml words MathML it reads as plain text.
+	if msg := gofastcore.UnreadContentMessage([]gofastcore.Unread{{N: res.MathML,
+		One: "MathML formula (its text kept as plain text)", Many: "MathML formulas (their text kept as plain text)"}}); msg != "" {
+		part.Warn(gofastcore.SeverityWarning, gofastcore.WarnInputUnreadContent, msg)
 	}
 	if res.LanguagesLeftOut > 0 {
 		part.Warn(gofastcore.SeverityError, gofastcore.WarnLimitExceeded,

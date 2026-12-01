@@ -47,13 +47,26 @@ type renderer struct {
 	limit int
 	spec  bool
 	gfm   bool
+	// The footnotes: the definitions, the labels defined, and the number
+	// of each label referred to, in the order of the first references.
+	notes     []*block
+	noteLabel map[string]bool
+	noteNum   map[string]int
+	noteOrder []string
 }
 
 // Render writes the document as HTML, stopping before limit bytes. Link
 // and image addresses are written as the source has them.
 func (d *Doc) Render(limit int) *HTML {
-	r := &renderer{o: &HTML{Replaced: d.replaced}, refs: d.refs, limit: limit, gfm: d.GFM}
+	r := &renderer{o: &HTML{Replaced: d.replaced}, refs: d.refs, limit: limit, gfm: d.GFM, notes: d.notes}
+	if d.GFM && len(d.notes) > 0 {
+		r.noteLabel, r.noteNum = map[string]bool{}, map[string]int{}
+		for _, n := range d.notes {
+			r.noteLabel[n.label] = true
+		}
+	}
 	r.block(d.root, false)
+	r.footnotes()
 	return r.o
 }
 
@@ -124,6 +137,8 @@ func (r *renderer) block(b *block, tight bool) {
 		for _, c := range b.children {
 			r.block(c, false)
 		}
+	case kFootnote:
+		// Rendered at the end (footnotes).
 	case kQuote:
 		r.gen("<blockquote>", b.start, b.start)
 		for _, c := range b.children {
@@ -231,6 +246,44 @@ func (r *renderer) block(b *block, tight bool) {
 	}
 }
 
+// footnotes writes the footnote definitions after the document, as
+// DPUB-ARIA endnotes, which the walker reads as footnote blocks: those
+// referred to first, numbered in the order of their first references
+// (as GFM numbers them), then the others in the order written, each
+// mapped to its definition in the Markdown.
+func (r *renderer) footnotes() {
+	if len(r.notes) == 0 || r.noteNum == nil {
+		return
+	}
+	first := map[string]*block{}
+	for _, n := range r.notes {
+		if first[n.label] == nil {
+			first[n.label] = n
+		}
+	}
+	end := r.notes[len(r.notes)-1].end
+	r.gen(`<section role="doc-endnotes">`, end, end)
+	done := map[*block]bool{}
+	write := func(n *block, id string) {
+		done[n] = true
+		r.gen(`<div role="doc-endnote"`+id+`>`, n.start, n.start)
+		for _, c := range n.children {
+			r.block(c, false)
+		}
+		r.gen("</div>", n.end, n.end)
+	}
+	// References inside definitions add to noteOrder as they are written.
+	for i := 0; i < len(r.noteOrder) && !r.full(); i++ {
+		write(first[r.noteOrder[i]], ` id="fn-`+strconv.Itoa(i+1)+`"`)
+	}
+	for _, n := range r.notes {
+		if !done[n] && !r.full() {
+			write(n, "")
+		}
+	}
+	r.gen("</section>", end, end)
+}
+
 // taskItem makes the first paragraph of a list item that begins with
 // "[ ]", "[x]" or "[X]" and white space a GFM task-list item: the marker
 // becomes a checkbox.
@@ -253,7 +306,7 @@ func taskItem(p *block) {
 // inline renders the inline content s, walking the tree without
 // recursion, since emphasis can nest as deep as the text is long.
 func (r *renderer) inline(s string) {
-	root := inlines(s, r.refs, r.gfm, &r.o.Replaced)
+	root := inlines(s, r.refs, r.gfm, r.noteLabel, &r.o.Replaced)
 	n := root.first
 	for n != nil {
 		switch n.kind {
@@ -275,6 +328,15 @@ func (r *renderer) inline(s string) {
 			r.o.B = append(r.o.B, "<strong>"...)
 		case iStrike:
 			r.o.B = append(r.o.B, "<del>"...)
+		case iNoteRef:
+			num, ok := r.noteNum[n.text]
+			if !ok {
+				r.noteOrder = append(r.noteOrder, n.text)
+				num = len(r.noteOrder)
+				r.noteNum[n.text] = num
+			}
+			s := strconv.Itoa(num)
+			r.o.B = append(r.o.B, `<sup><a href="#fn-`+s+`" role="doc-noteref">`+s+`</a></sup>`...)
 		case iLink:
 			r.o.B = append(r.o.B, `<a href="`...)
 			r.esc(r.dest(n.dest), true)

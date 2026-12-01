@@ -8,7 +8,45 @@ import (
 // starts are the block starts, tried in this order: 0 no match, 1 a
 // container started, 2 a leaf started.
 var starts = []func(*parser, *block) int{
-	startQuote, startATX, startFence, startHTML, startSetext, startBreak, startItem, startIndented,
+	startQuote, startATX, startFence, startHTML, startSetext, startBreak, startItem, startIndented, startFootnote,
+}
+
+// startFootnote starts a GFM footnote definition, "[^label]:" with no
+// white space in the label; the text after it, and the lines indented
+// four columns below, are its content.
+func startFootnote(p *parser, c *block) int {
+	if p.indented || c.depth >= MaxNest {
+		return 0
+	}
+	rest := p.line[p.nextNonspace:]
+	if !strings.HasPrefix(rest, "[^") {
+		return 0
+	}
+	j := 2
+	for j < len(rest) && j < 1000 && rest[j] != ']' && rest[j] != '[' && rest[j] != ' ' && rest[j] != '\t' {
+		j++
+	}
+	if j == 2 || j+1 >= len(rest) || rest[j] != ']' || rest[j+1] != ':' {
+		return 0
+	}
+	label := normLabel(rest[2:j])
+	p.advanceNextNonspace()
+	p.advanceOffset(j+2, false)
+	for p.peek(p.offset) == ' ' || p.peek(p.offset) == '\t' {
+		p.advanceOffset(1, true)
+	}
+	p.closeUnmatched()
+	f := p.addChild(kFootnote, p.nextNonspace)
+	f.label = label
+	if p.noteLabels == nil {
+		p.noteLabels = map[string]bool{}
+	}
+	// Every definition is rendered (a later one of a label is not
+	// referred to, but it is the author's text); references go to the
+	// first.
+	p.noteLabels[label] = true
+	p.notes = append(p.notes, f)
+	return 1
 }
 
 func startQuote(p *parser, c *block) int {

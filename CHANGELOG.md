@@ -2,6 +2,62 @@
 
 ## Unreleased
 
+- **JSON Lines: lines that are not JSON are counted** (audit H8): they
+  were code blocks as written with nothing said; they are now counted
+  in one `input.repaired` (info: they are kept, as written) with their
+  paths, the first eight (`2 lines are not JSON and are kept as written,
+  a code block each ([1], [3])`), as CSV and notebooks report their
+  damage. No JSON Lines file of the corpus has such a line.
+- **Notebook cells are located** (audit H7): every block of a cell has
+  `Loc.Offset` and `Loc.Length`, the cell's JSON in the input, in every
+  version, where a notebook before version 4.5 (no cell ids) gave its
+  blocks no location at all. A cell's id stays its anchor. The public
+  corpus has no notebook.
+- **MathML** (audit H6). A formula with a TeX annotation (as Wikipedia
+  and many converters write it) gives its TeX: a `formula` block
+  (notation `latex`) when displayed as a block, the TeX in the line
+  otherwise; its MathML text, and the annotation read again after it,
+  are no longer run together ("x2+y x^2"). A formula without one is read
+  as plain text where it stands, as before, and is now counted in
+  `input.unread_content` (warning) with go-fast-xml's wording, "2 MathML
+  formulas (their text kept as plain text)": the structure is lost, and
+  that was said nowhere. Over the corpus, 8 dev and 3 held-out files
+  gain the warning (all XML read as HTML: patents, legislation); no page
+  of the corpus has a TeX annotation.
+- **Declared footnotes are `footnote` blocks** (audit H5; as the Office
+  libraries give them). An element whose `epub:type` is `footnote`,
+  `endnote` or `rearnote` (EPUB 3), or whose `role` is `doc-footnote` or
+  `doc-endnote` (DPUB-ARIA), is one `footnote` block, its paragraphs a
+  line each, where it was paragraphs or list items. A declared note
+  reference to it (`epub:type="noteref"`, `role="doc-noteref"`, a link
+  to `#id`) gives it `Marker`, the reference's text, and it follows the
+  block the reference stands in (core's rule 9); one no reference in the
+  page points to stays where it is. Markdown reads GFM footnotes
+  (`[^label]`, `[^label]: text` with its indented lines), not read
+  before: rendered as DPUB-ARIA endnotes, they are footnote blocks
+  numbered as GitHub numbers them, each after the paragraph that first
+  refers to it, located at its definition; a definition nothing refers to
+  is kept, at the end. Over the corpus: 6 footnotes in 3 dev files (two
+  Standard Ebooks, whose endnotes are a chapter of their own, and the
+  Python tutorial), 163 in 4 held-out files.
+- **Every `<meta name>` and `<meta property>` is kept** (audit H4). Only
+  author, description, keywords and generator were read; the others
+  (Open Graph, `article:published_time`, Dublin Core, `date`, `robots`)
+  were dropped without a warning. They are now in
+  `Metadata.Extra["meta.<name>"]` (`ExtraMetaPrefix`), the name as
+  written, the values of one name a line each, up to 256 names
+  (`limit.exceeded` past it). The canonical link (`<link rel=canonical>`)
+  is `Extra["url"]`, the key MHTML gives where a page was saved from.
+  Over the corpus, 213 dev files gain 656 keys and 77 held-out files 306
+  (HTML 17 dev and 9 held-out pages, MHTML 12 and 4; the rest XML
+  read as HTML).
+- **`cid:` and `mid:` addresses are not outside references** (audit
+  H3; RFC 2392: they name parts of the message the page is in). An HTML
+  mail body's pictures (`<img src="cid:logo1">`) were counted in
+  `input.external_reference` as linked pictures; an MHTML file already
+  resolved them inside it. Over the corpus, 7 dev and 1 held-out MHTML
+  files saved by Chrome count fewer (their stylesheets and pictures
+  named by `cid:`); the mail bodies go-fast-email hands on gain the most.
 - **MHTML: an unknown transfer encoding is `input.repaired` at
   warning**, as go-fast-email gives it: the part is read undecoded and
   may be read wrong. It was info. The message names the encodings (up

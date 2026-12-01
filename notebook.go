@@ -19,6 +19,7 @@ import (
 	"github.com/AOShei/go-fast-core"
 	"github.com/AOShei/go-fast-html/internal/blocks"
 	"github.com/AOShei/go-fast-html/internal/dom"
+	"github.com/AOShei/go-fast-html/internal/jsonscan"
 	"github.com/AOShei/go-fast-html/internal/md"
 )
 
@@ -69,7 +70,10 @@ func nbCellsLeft(n int) string {
 // followed by the blocks of their outputs.
 func (e *Extractor) notebook(ctx context.Context, doc *gofastcore.Document, src []byte, opts *gofastcore.Options,
 	text *gofastcore.TextBudget, decode *gofastcore.DecodeBudget) (*gofastcore.Document, error) {
-	src = bytes.TrimPrefix(src, []byte("\xEF\xBB\xBF"))
+	bom := 0
+	if bytes.HasPrefix(src, []byte("\xEF\xBB\xBF")) {
+		src, bom = src[3:], 3
+	}
 	var top map[string]json.RawMessage
 	if err := json.Unmarshal(src, &top); err != nil || top == nil {
 		return nil, fmt.Errorf("gofasthtml: the notebook is not a JSON object: %w", gofastcore.ErrMalformed)
@@ -121,6 +125,10 @@ func (e *Extractor) notebook(ctx context.Context, doc *gofastcore.Document, src 
 		// An attachment is in the notebook, not loaded from elsewhere.
 		internal: func(ref string) bool { return strings.HasPrefix(ref, "attachment:") }}
 	r.agg = &blocks.Result{}
+	// Where each cell is in the input: its blocks are located there.
+	if spans := nbCellSpans(src, r.v3); len(spans) == len(cells) {
+		r.spans, r.bom = spans, bom
+	}
 	for i, raw := range cells {
 		if err := ctx.Err(); err != nil {
 			return nil, err
@@ -186,6 +194,10 @@ type nbReader struct {
 	// attachOver counts the attached images whose data passed the decode
 	// budget.
 	attachOver int
+	// spans are where the cells are in the input, after a byte order
+	// mark of bom bytes; nil when they could not be matched to the cells.
+	spans [][2]int
+	bom   int
 }
 
 // decodeJSON decodes raw into v and reports whether it could. A value of
@@ -439,6 +451,10 @@ func (r *nbReader) cell(i int, raw json.RawMessage) error {
 			b := &w.res.Blocks[k]
 			if b.Loc.Anchor == "" {
 				b.Loc.Anchor = anchor
+			}
+			if i < len(r.spans) {
+				// The cell's JSON, from its { to its }.
+				b.Loc.Offset, b.Loc.Length = int64(r.bom+r.spans[i][0]), int64(r.spans[i][1]-r.spans[i][0])
 			}
 			if b.Kind == gofastcore.KindCode && f.latex {
 				// A formula's text has no space around it, as a code
@@ -730,6 +746,7 @@ func (r *nbReader) merge(w walked) {
 	a.Blocks = append(a.Blocks, s.Blocks...)
 	a.Cut = a.Cut || s.Cut
 	a.Active.Add(&s.Active)
+	a.MathML += s.MathML
 	a.External.Add(&s.External)
 	a.ImageData += s.ImageData
 	a.ImageBudget += s.ImageBudget
@@ -853,4 +870,59 @@ func terminal(s string) string {
 	}
 	out.WriteString(string(line))
 	return out.String()
+}
+
+// nbCellSpans returns where each cell's object is in src, in the order
+// of the cells: the objects of the top-level "cells" array (version 4),
+// or of each worksheet's "cells" (version 3). nil when src cannot be
+// scanned to its end.
+func nbCellSpans(src []byte, v3 bool) [][2]int {
+	sc := jsonscan.New(src)
+	var spans [][2]int
+	keyAt := map[int]string{} // the last key read at each depth
+	cellsDepth := 1           // the depth of a "cells" array's key and start
+	if v3 {
+		cellsDepth = 3
+	}
+	inCells := false
+	start := -1
+	for {
+		tok, ok, err := sc.Next()
+		if err != nil {
+			return nil
+		}
+		if !ok {
+			return spans
+		}
+		switch tok.Kind {
+		case jsonscan.Key:
+			if v, err := jsonscan.Unquote(src[tok.Start:tok.End]); err == nil {
+				keyAt[tok.Depth] = v
+			}
+		case jsonscan.ArrayStart:
+			if tok.Depth == cellsDepth && keyAt[cellsDepth] == "cells" && (!v3 || keyAt[1] == "worksheets") {
+				inCells = true
+			}
+		case jsonscan.ArrayEnd:
+			if tok.Depth == cellsDepth {
+				inCells = false
+			}
+		}
+		if !inCells || tok.Depth != cellsDepth+1 {
+			continue
+		}
+		// A cell: an object as a rule, any value in a damaged notebook,
+		// so that the cells still match.
+		switch tok.Kind {
+		case jsonscan.ObjectStart, jsonscan.ArrayStart:
+			start = tok.Start
+		case jsonscan.ObjectEnd, jsonscan.ArrayEnd:
+			if start >= 0 {
+				spans = append(spans, [2]int{start, tok.End})
+				start = -1
+			}
+		default:
+			spans = append(spans, [2]int{tok.Start, tok.End})
+		}
+	}
 }

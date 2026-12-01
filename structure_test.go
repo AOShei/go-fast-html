@@ -378,3 +378,18 @@ func TestStructRunsAnywhere(t *testing.T) {
 		code(`{"a": [{"k": 1}, 2, {"k": 3}]`, "a", ""),
 		code(`"b": [{"k": 1}]`, "b", ""))
 }
+
+// TestJSONLinesNotJSON: lines of JSON Lines that are not JSON are kept as
+// written, and counted in one input.repaired (info) with their paths.
+func TestJSONLinesNotJSON(t *testing.T) {
+	doc := dataDoc(t, "l.jsonl", "{\"a\": 1}\nnot json\n[1, 2]\n{oops\n", nil)
+	var got []string
+	for _, w := range doc.Parts[0].Warnings {
+		if w.Code == gofastcore.WarnInputRepaired {
+			got = append(got, w.Severity.String()+": "+w.Message)
+		}
+	}
+	if len(got) != 1 || got[0] != "info: 2 lines are not JSON and are kept as written, a code block each ([1], [3])" {
+		t.Errorf("input.repaired: %q", got)
+	}
+}
