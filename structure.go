@@ -482,6 +482,10 @@ func (s *dSplitter) becomeSplit(f, p *dFrame) {
 		}
 		s.add(f, u)
 	}
+	// The array is kept for the frame's next use (frames are reused):
+	// emptied, so that it holds nothing the next member does not.
+	clear(kids)
+	f.kids = kids[:0]
 }
 
 // add takes the closed member u of p.
