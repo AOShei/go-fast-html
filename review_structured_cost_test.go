@@ -6,25 +6,31 @@ import (
 	"testing"
 )
 
-// TestReviewStructLongLineQuadratic: minified JSON (one line) costs time
-// and memory quadratic in its length. For every block, extendEnd scans to
-// the end of the line (lineAt) and jsonComment copies the rest of the
-// line into a string; extendStart's lineStart scans back to the line's
-// start. A 1 MiB line of small members allocates about 128 MB (2 MiB:
-// 514 MB, 0.35 s; 64 MiB would be hours).
+// TestReviewStructLongLineQuadratic: minified JSON (one line) once cost
+// time and memory quadratic in its length: for every block, extendEnd
+// scanned to the end of the line and extendStart back to its start. Each
+// member of the top-level value is a block (go-fast is not a chunker), so
+// a line of 100,000 small members is 100,000 blocks, and what is
+// allocated is about the blocks: it must grow with the length, not its
+// square, and stay under 2 KB a block.
 func TestReviewStructLongLineQuadratic(t *testing.T) {
-	var b strings.Builder
-	b.WriteString("{")
-	for i := 0; b.Len() < 1<<20; i++ {
-		if i > 0 {
-			b.WriteString(",")
+	alloc := func(size int) (uint64, int) {
+		var b strings.Builder
+		b.WriteString("{")
+		for i := 0; b.Len() < size; i++ {
+			if i > 0 {
+				b.WriteString(",")
+			}
+			fmt.Fprintf(&b, `"%d":1`, i)
 		}
-		fmt.Fprintf(&b, `"%d":1`, i)
+		b.WriteString("}")
+		src := b.String()
+		return reviewAlloc(t, "min.json", src), strings.Count(src, ":")
 	}
-	b.WriteString("}")
-	src := b.String()
-	if n := reviewAlloc(t, "min.json", src); n > 24*uint64(len(src)) {
-		t.Errorf("%d bytes of minified JSON allocate %d MB", len(src), n>>20)
+	n1, m1 := alloc(1 << 20)
+	n2, m2 := alloc(2 << 20)
+	if n2 > 5*n1/2 || n1/uint64(m1) > 2048 || n2/uint64(m2) > 2048 {
+		t.Errorf("minified JSON: 1 MiB allocates %d MB (%d a member), 2 MiB %d MB (%d a member)", n1>>20, n1/uint64(m1), n2>>20, n2/uint64(m2))
 	}
 }
 
@@ -73,5 +79,26 @@ func TestReviewFrontMatterLooseQuadratic(t *testing.T) {
 	src := "---\ndescription: Use when: x\n" + strings.Repeat("  more text\n", 8000) + "---\nBody\n"
 	if n := reviewAlloc(t, "loose.md", src); n > 64*uint64(len(src)) {
 		t.Errorf("%d bytes of front matter allocate %d MB", len(src), n>>20)
+	}
+}
+
+// TestReviewStructNestedMemberMemory: a member of the top level is one
+// block however long, and the members inside it that are not records are
+// not each held while it is read (only a run of records is looked for):
+// what is allocated stays a small multiple of the input.
+func TestReviewStructNestedMemberMemory(t *testing.T) {
+	var b strings.Builder
+	b.WriteString(`{"data": [`)
+	for i := 0; b.Len() < 4<<20; i++ {
+		if i > 0 {
+			b.WriteString(",")
+		}
+		fmt.Fprintf(&b, `[%d,{"k":%d}],{"k":%d}`, i, i, i)
+	}
+	b.WriteString(`], "n": 1}`)
+	src := b.String()
+	// Records alone, between other members, are not held either.
+	if n := reviewAlloc(t, "nested.json", src); n > 8*uint64(len(src)) {
+		t.Errorf("%d bytes in one member allocate %d MB", len(src), n>>20)
 	}
 }

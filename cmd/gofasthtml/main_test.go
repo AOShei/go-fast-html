@@ -325,16 +325,18 @@ func TestCommandMHTML(t *testing.T) {
 	}
 }
 
-func TestCommandDataBlockBytes(t *testing.T) {
-	src := "[\"" + strings.Repeat("a", 600) + "\", \"" + strings.Repeat("b", 600) + "\"]"
-	for arg, want := range map[string]int{"-data-block-bytes=0": 2, "-data-block-bytes=4096": 1} {
-		out, _, code := cli(t, src, "-as", "json", arg, "-")
+// TestCommandDataBlocks: JSON is a block per member of the top-level
+// value, whatever its size; there is no block size to set (go-fast is
+// not a chunker), and -data-block-bytes is gone.
+func TestCommandDataBlocks(t *testing.T) {
+	for src, want := range map[string]int{`["a", "b"]`: 2, "[\"" + strings.Repeat("a", 6000) + "\"]": 1, `{"a": {"b": 1, "c": 2}}`: 1} {
+		out, _, code := cli(t, src, "-as", "json", "-")
 		var doc gofastcore.Document
 		if code != 0 || json.Unmarshal([]byte(out), &doc) != nil || len(doc.Parts[0].Blocks) != want {
-			t.Errorf("%s: exit %d, %d blocks, want %d", arg, code, len(doc.Parts), want)
+			t.Errorf("%.20s: exit %d, %d blocks, want %d", src, code, len(doc.Parts[0].Blocks), want)
 		}
 	}
-	if _, errs, code := cli(t, "[]", "-as", "json", "-data-block-bytes=-1", "-"); code != 2 || !strings.Contains(errs, "-data-block-bytes") {
-		t.Errorf("negative: exit %d, %q", code, errs)
+	if _, _, code := cli(t, "[]", "-as", "json", "-data-block-bytes=4096", "-"); code != 2 {
+		t.Errorf("-data-block-bytes: exit %d", code)
 	}
 }

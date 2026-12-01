@@ -2,6 +2,67 @@
 
 ## Unreleased
 
+- **Text that is not JSON or YAML is one code block.** A file with a
+  syntax error, nested deeper than 512, or cut by the decode budget was
+  read as lines in pieces of 1,000 lines or 256 KiB, the later ones
+  `Continued`, and a YAML file of several documents in a block (or
+  pieces) a document. It is now one `code` block, verbatim but for
+  control characters and line ends, from its first line with text to its
+  last, with its bytes in `Loc`; the syntax error stays in
+  `Metadata.Extra`. Where the text budget ends, the block ends at a line
+  end (inside a line only when not one line fits), with `limit.exceeded`
+  giving the lines not read. The `limit.exceeded` of nesting past the
+  bound now says the file "was read as text, one block". Over the corpus
+  no file read so was longer than one piece: the block counts do not
+  change, and the one file nested past the bound changes only that
+  message.
+- **JSON and YAML: a block for each member of the top-level value; no
+  block size.** go-fast is not a text splitter or chunker (core's README,
+  Series conventions). JSON and YAML were packed into blocks of about
+  1 KiB (`Extractor.DataBlockBytes`, `DefaultDataBlockBytes`, the
+  command's `-data-block-bytes`), a longer member split in turn; all of
+  that is removed. Now each member of a document's top-level value (each
+  key of a top-level object or mapping, each item of a top-level array or
+  sequence, each value of JSON Lines; per document in YAML) is one `code`
+  block however long, as written, its path in `Loc.Anchor` and its bytes
+  in `Loc`; a top-level scalar or empty container is one block. Comments
+  go with the member they belong to, as before: a comment after a YAML
+  block collection, indented as far as its last member, is in its block.
+  **Runs of records are tables wherever they are**, not only in a
+  container cut for its size, decided without regard to size: a member
+  that holds a run is cut around it along its structure, its text before
+  the run one `code` block (its first member's path, `path_end` the
+  array's), the table, then its text after the run. The members that are
+  not in a run are not each held while a member is read, so what is held
+  stays about the size of the output. Over the corpus's JSON, JSON Lines
+  and YAML files (135 dev, 38 held-out): 107 dev and 31 held-out files
+  change; dev blocks 7,832 to 7,018 (code 7,414 to 5,224, tables 418 to
+  1,794), held-out 9,534 to 3,606 (code 9,493 to 3,598, tables 41 to 8:
+  one JSON Lines file whose records were more than 1 KiB each, and so
+  were split into code blocks, is now one table of all its lines). Every
+  word of every input is in exactly one block's location, before and
+  after (1,742,609 words; none in no block, none in two).
+- **JSON and YAML: a run of records is one table**, however many records
+  it has, where a run was cut into tables of 1,000 rows (or 2^20 cells),
+  the later ones `Continued` with the header row repeated. Each row's
+  bytes and path stay in `Table.RowLocs`. Where the text budget ends, the
+  table ends there, with `limit.exceeded`; the values of a run are held
+  as cells as it is read, and a run that would take more than the budget
+  has left is made at once, so what is held stays about the size of the
+  output. Over the corpus's JSON, JSON Lines and YAML files, one dev file
+  changes (`corpora-data_humans_2016_us_presidential_candidates.json`: 2
+  tables become 1); no held-out file has a run of more than 1,000
+  records.
+- **CSV and TSV: one table per file, every row citable.** go-fast is not
+  a text splitter or chunker (core's README, Series conventions): a
+  sheet's rows are one `table` block however many there are, where a
+  table was cut into pieces of 1,000 rows (or 2^20 cells), the later ones
+  `Continued`. `Loc.Range` covers all of it, and `Table.RowLocs` gives
+  each row's bytes in the input (the record without its line end, after a
+  `sep=` line), so a row is cited where it is. The bounds stay
+  (`MaxCSVColumns`, `MaxCSVField`, the text budget) and truncate with
+  `limit.exceeded`. The public corpus has no CSV or TSV file: nothing
+  there changes.
 - **Image map areas keep their address.** The notes of an `area` with an
   `href` (its `alt`, and its `title` or `aria-label`) carry the address,
   as written, as a link span over their whole text, with

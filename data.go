@@ -5,19 +5,12 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"unicode/utf8"
 
 	"github.com/AOShei/go-fast-core"
 	"github.com/AOShei/go-fast-core/charset"
 	"github.com/AOShei/go-fast-html/internal/jsonscan"
 	"github.com/AOShei/go-fast-html/internal/yaml"
-)
-
-// A JSON or YAML document longer than this is split at line ends into
-// pieces of about this many lines and bytes, the later pieces Continued.
-// A line is never cut.
-const (
-	dataBlockLines = 1000
-	dataBlockBytes = 256 << 10
 )
 
 // dataLine is one line of a JSON or YAML file.
@@ -30,11 +23,9 @@ type dataLine struct {
 
 // dataText reads a JSON or YAML file into one part of kind body: by its
 // structure (jsonStructure, yamlStructure), or, when it is neither, as
-// lines: its text, verbatim but for control characters, in code blocks
-// whose language is the format. Read as lines, a YAML file of several
-// documents has a block (or a run of pieces) for each; the blank lines at
-// the start and end of a document are left out, and the pieces of a
-// document joined with line feeds give it back.
+// one code block whose language is the format: its text, verbatim but for
+// control characters and line ends, from its first line with text to its
+// last, never split by size.
 func (e *Extractor) dataText(ctx context.Context, doc *gofastcore.Document, src []byte, format string, opts *gofastcore.Options,
 	text *gofastcore.TextBudget, decode *gofastcore.DecodeBudget) (*gofastcore.Document, error) {
 	part := gofastcore.Part{Kind: gofastcore.PartBody, Number: 1}
@@ -61,11 +52,11 @@ func (e *Extractor) dataText(ctx context.Context, doc *gofastcore.Document, src 
 	}
 
 	// JSON and YAML are cut by their structure; text that is neither is
-	// read as lines.
+	// one block.
 	var (
 		s      *dSplitter
 		synErr string
-		deep   bool // nested deeper than the bound: read as lines
+		deep   bool // nested deeper than the bound: one block
 	)
 	switch format {
 	case "json":
@@ -97,7 +88,7 @@ func (e *Extractor) dataText(ctx context.Context, doc *gofastcore.Document, src 
 	}
 	if deep {
 		part.Warn(gofastcore.SeverityError, gofastcore.WarnLimitExceeded,
-			fmt.Sprintf("the nesting is deeper than %d; the file was read as lines", jsonscan.DefaultMaxDepth))
+			fmt.Sprintf("the nesting is deeper than %d; the file was read as text, one block", jsonscan.DefaultMaxDepth))
 	}
 	// Text cut by the decode budget was not read to its end: that it does
 	// not end as JSON or YAML says nothing about the file.
@@ -126,61 +117,20 @@ func (e *Extractor) dataText(ctx context.Context, doc *gofastcore.Document, src 
 		return doc, nil
 	}
 
+	// Text that is neither is one code block, verbatim but for control
+	// characters and line ends, from its first line with text to its
+	// last: go-fast does not split text by size. Where the text budget
+	// ends, the block ends, at a line end when one fits.
 	var (
-		pending   []dataLine // the lines of the block being made
-		size      int        // their bytes
-		continued bool       // the block continues the one before it
-		emitted   int        // past the last line of the blocks made, in decoded
-		spent     bool       // the text budget ran out
-		controls  int        // dropped from the lines read: in blocks made, or blank and skipped
+		text0    []byte // the block's text
+		keep     int    // its length up to the end of the last line with text
+		start    = -1   // where the block begins in decoded
+		end      int    // past the line end of its last line with text
+		controls int    // dropped from the lines read
+		spent    bool   // the text budget ran out
+		pending  int    // controls of the blank lines after the last with text
 	)
-	// flush makes a block of the pending lines, but for blank lines at
-	// its end when the document ends there (last).
-	flush := func(last bool) bool {
-		n := len(pending)
-		if last {
-			for n > 0 && pending[n-1].blank {
-				n--
-			}
-		}
-		if n == 0 {
-			for _, l := range pending {
-				controls += l.controls
-			}
-			pending, size = pending[:0], 0
-			return true
-		}
-		lines := pending[:n]
-		var b []byte
-		for i, l := range lines {
-			if i > 0 {
-				b = append(b, '\n')
-			}
-			b = append(b, l.text...)
-		}
-		if !text.Take(gofastcore.BlockCost + len(b)) {
-			return false
-		}
-		first, end := lines[0].start, lines[n-1].end
-		off := m.Source(first)
-		part.Blocks = append(part.Blocks, gofastcore.Block{Kind: gofastcore.KindCode, Text: string(b),
-			Continued: continued, Attrs: map[string]string{gofastcore.AttrLanguage: format},
-			Loc: gofastcore.Location{Offset: off, Length: m.Source(end) - off}})
-		emitted = pending[len(pending)-1].end
-		for _, l := range pending {
-			controls += l.controls
-		}
-		continued = !last
-		pending, size = pending[:0], 0
-		return true
-	}
-	// endDocument ends a YAML document before the line being read.
-	endDocument := func() bool {
-		ok := flush(true)
-		continued = false
-		return ok
-	}
-	ended := false // a YAML "..." line ended the document
+	room := text.Left() - gofastcore.BlockCost
 	for pos, n := 0, 0; pos < len(decoded); n++ {
 		if n&1023 == 0 {
 			if err := ctx.Err(); err != nil {
@@ -188,44 +138,59 @@ func (e *Extractor) dataText(ctx context.Context, doc *gofastcore.Document, src 
 			}
 		}
 		l, next := dataNextLine(decoded, pos)
-		pos = next
-		if format == "yaml" {
-			// A document starts at "---", and after "..." at the next
-			// line with text (its directives, %YAML and %TAG, first).
-			if yamlMarker(l.text, "---") || ended && !l.blank {
-				if !endDocument() {
-					spent = true
-					break
-				}
-			}
-			if !l.blank {
-				ended = false
-			}
-		}
-		if len(pending) == 0 && l.blank {
-			emitted = l.end // blank lines before a block are in none
-			controls += l.controls
+		if start < 0 && l.blank {
+			controls += l.controls // blank lines before the text are in no block
+			pos = next
 			continue
 		}
-		// A long document is split at a line end, after a line with
-		// text, so that no piece is only blank lines.
-		if len(pending) > 0 && !pending[len(pending)-1].blank &&
-			(len(pending) >= dataBlockLines || size+len(l.text) > dataBlockBytes) {
-			if !flush(false) {
-				spent = true
-				break
+		size := len(l.text)
+		if start >= 0 {
+			size++ // the line feed before it
+		}
+		if !l.blank && int64(len(text0)+size) > room {
+			spent = true
+			if start < 0 && room > 0 {
+				// Not one line fits: the first is cut at a character
+				// boundary of the input, its controls dropped after.
+				raw := decoded[pos:next]
+				cut := min(int(room), len(raw))
+				for cut > 0 && cut < len(raw) && !utf8.RuneStart(raw[cut]) {
+					cut--
+				}
+				n := 0
+				if t := dropControls(nil, raw[:cut], &n); cut > 0 && len(bytes.TrimSpace(t)) > 0 {
+					text0, keep, start, end = t, len(t), pos, pos+cut
+					controls += n
+				}
 			}
+			break
 		}
-		pending = append(pending, l)
-		size += len(l.text) + 1
-		if format == "yaml" && yamlMarker(l.text, "...") {
-			ended = true
+		if start < 0 {
+			start = pos
+		} else {
+			text0 = append(text0, '\n')
 		}
+		text0 = append(text0, l.text...)
+		pos = next
+		if l.blank {
+			pending += l.controls
+			continue
+		}
+		controls += pending + l.controls
+		pending, keep, end = 0, len(text0), next
 	}
-	if !spent && !flush(true) {
-		spent = true
+	controls += pending
+	emitted := 0
+	if keep > 0 {
+		text.Take(gofastcore.BlockCost + keep)
+		off := m.Source(start)
+		part.Blocks = append(part.Blocks, gofastcore.Block{Kind: gofastcore.KindCode, Text: string(text0[:keep]),
+			Attrs: map[string]string{gofastcore.AttrLanguage: format},
+			Loc:   gofastcore.Location{Offset: off, Length: m.Source(end) - off}})
+		emitted = end
 	}
 	if spent {
+		text.Exhaust()
 		part.Warn(gofastcore.SeverityError, gofastcore.WarnLimitExceeded,
 			textCutMessage(part.Kind)+" ("+count(dataLinesFrom(decoded, emitted), "line", "lines")+" not read)")
 	}
@@ -258,15 +223,6 @@ func dataNextLine(b []byte, pos int) (dataLine, int) {
 	controls := 0
 	text := dropControls(nil, b[pos:i], &controls)
 	return dataLine{text: text, start: pos, end: next, blank: len(bytes.TrimSpace(text)) == 0, controls: controls}, next
-}
-
-// yamlMarker reports whether a line is a YAML document marker ("---" or
-// "..."): the three characters, then the line end, a space or a tab.
-func yamlMarker(line []byte, marker string) bool {
-	if !bytes.HasPrefix(line, []byte(marker)) {
-		return false
-	}
-	return len(line) == 3 || line[3] == ' ' || line[3] == '\t'
 }
 
 // dropControls appends src to dst without its control characters other

@@ -32,16 +32,20 @@ func csvDoc(t *testing.T, e *Extractor, name, src string, opts *gofastcore.Optio
 	return doc
 }
 
-// csvRows gives the rows of all the table blocks of the sheet, joined.
+// csvRows gives the rows of the sheet's table: one block, however many
+// rows, with a location for each row.
 func csvRows(t *testing.T, doc *gofastcore.Document) [][]string {
 	t.Helper()
 	rows := [][]string{}
+	if len(doc.Parts[0].Blocks) > 1 {
+		t.Fatalf("%d blocks: a sheet is one table", len(doc.Parts[0].Blocks))
+	}
 	for i, b := range doc.Parts[0].Blocks {
 		if b.Kind != gofastcore.KindTable {
 			t.Fatalf("block %d is %v", i, b.Kind)
 		}
-		if b.Continued != (i > 0) {
-			t.Errorf("block %d: Continued %v", i, b.Continued)
+		if b.Continued || len(b.Table.RowLocs) != len(b.Table.Rows) {
+			t.Errorf("block %d: Continued %v, %d row locations for %d rows", i, b.Continued, len(b.Table.RowLocs), len(b.Table.Rows))
 		}
 		rows = append(rows, b.Table.Rows...)
 	}
@@ -227,32 +231,53 @@ func TestCSVEncoding(t *testing.T) {
 	}
 }
 
-func TestCSVSplit(t *testing.T) {
+// TestCSVOneTable: a sheet is one table however many rows it has (go-fast
+// does not split by size), Loc.Range over all of it, and each row's bytes
+// in Table.RowLocs.
+func TestCSVOneTable(t *testing.T) {
 	var sb strings.Builder
 	for i := range 2500 {
 		sb.WriteString(strconv.Itoa(i) + ",x\n")
 	}
 	doc := csvDoc(t, &Extractor{Format: "csv", Header: true}, "", sb.String(), nil)
 	blocks := doc.Parts[0].Blocks
-	if len(blocks) != 3 {
-		t.Fatalf("%d blocks", len(blocks))
-	}
-	for i, r := range []string{"A1:B1000", "A1001:B2000", "A2001:B2500"} {
-		if blocks[i].Loc.Range != r || blocks[i].Continued != (i > 0) {
-			t.Errorf("block %d: %q %v", i, blocks[i].Loc.Range, blocks[i].Continued)
-		}
-	}
-	if blocks[0].Table.HeaderRows != 1 || blocks[1].Table.HeaderRows != 0 {
-		t.Error("header rows")
+	if len(blocks) != 1 || blocks[0].Loc.Range != "A1:B2500" || blocks[0].Continued || blocks[0].Table.HeaderRows != 1 {
+		t.Fatalf("%d blocks, %q", len(blocks), blocks[0].Loc.Range)
 	}
 	if rows := csvRows(t, doc); len(rows) != 2500 || rows[2499][0] != "2499" {
 		t.Errorf("%d rows", len(rows))
 	}
-	// A wide table has fewer rows to a block.
+	if l := blocks[0].Table.RowLocs[2499]; sb.String()[l.Offset:l.Offset+l.Length] != "2499,x" {
+		t.Errorf("last row at %+v", l)
+	}
 	row := strings.Repeat("x,", 4095) + "x\n"
 	doc = csvDoc(t, &Extractor{Format: "csv"}, "", strings.Repeat(row, 300), nil)
-	if b := doc.Parts[0].Blocks; len(b) != 2 || b[0].Loc.Range != "A1:FAN256" || b[1].Loc.Range != "A257:FAN300" {
+	if b := doc.Parts[0].Blocks; len(b) != 1 || b[0].Loc.Range != "A1:FAN300" {
 		t.Errorf("wide: %d blocks", len(b))
+	}
+}
+
+// TestCSVRowLocs: each row's location is its record's bytes in the input,
+// without the line end: after a sep= line and a byte order mark, with a
+// quoted field over two lines, an empty line, and a last record with no
+// line end.
+func TestCSVRowLocs(t *testing.T) {
+	src := "\uFEFFsep=;\r\nname;note\r\n\"Ann\";\"two\r\nlines\"\r\n\r\nBob;caf\u00e9"
+	doc := csvDoc(t, &Extractor{Format: "csv"}, "", src, nil)
+	b := doc.Parts[0].Blocks[0]
+	var got []string
+	for _, l := range b.Table.RowLocs {
+		got = append(got, src[l.Offset:l.Offset+l.Length])
+	}
+	want := []string{"name;note", "\"Ann\";\"two\r\nlines\"", "", "Bob;caf\u00e9"}
+	if !reflect.DeepEqual(got, want) {
+		t.Errorf("rows at\n%q\nwant\n%q", got, want)
+	}
+	// In UTF-16, the offsets are the input's bytes.
+	u16 := "\xff\xfea\x00,\x00b\x00\n\x00c\x00,\x00d\x00"
+	doc = csvDoc(t, &Extractor{Format: "csv"}, "", u16, nil)
+	if l := doc.Parts[0].Blocks[0].Table.RowLocs; len(l) != 2 || l[0].Offset != 2 || l[0].Length != 6 || l[1].Offset != 10 || l[1].Length != 6 {
+		t.Errorf("UTF-16 rows at %+v", l)
 	}
 }
 

@@ -121,9 +121,17 @@ func FuzzCSV(f *testing.F) {
 			t.Fatalf("%d parts", len(doc.Parts))
 		}
 		width := 0
+		if len(doc.Parts[0].Blocks) > 1 {
+			t.Fatalf("%d blocks: a sheet is one table", len(doc.Parts[0].Blocks))
+		}
 		for i, bl := range doc.Parts[0].Blocks {
-			if bl.Kind != gofastcore.KindTable || bl.Continued != (i > 0) {
-				t.Fatalf("block %d: %v, continued %v", i, bl.Kind, bl.Continued)
+			if bl.Kind != gofastcore.KindTable || bl.Continued || len(bl.Table.RowLocs) != len(bl.Table.Rows) {
+				t.Fatalf("block %d: %v, continued %v, %d row locations", i, bl.Kind, bl.Continued, len(bl.Table.RowLocs))
+			}
+			for _, l := range bl.Table.RowLocs {
+				if l.Offset < 0 || l.Length < 0 || l.Offset+l.Length > int64(len(b)) {
+					t.Fatalf("row location %+v outside the input", l)
+				}
 			}
 			for _, row := range bl.Table.Rows {
 				if i == 0 && width == 0 {
