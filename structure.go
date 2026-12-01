@@ -10,27 +10,26 @@ import (
 	"github.com/AOShei/go-fast-core/charset"
 )
 
-// How JSON and YAML are cut by their structure.
+// How JSON and YAML are cut by their structure. go-fast is not a text
+// splitter or chunker (core's README, Series conventions): nothing is cut
+// by size or count.
 //
-// A document's top-level value is one block when it is at most
-// Extractor.DataBlockBytes long (dataUnitBytes by default). A longer one is split into its members (an
-// object's members, an array's elements), and consecutive members are
-// packed into blocks whose members span at most dataUnitBytes (a block
-// adds the indentation, head and comments around them); a member longer
-// than that is split in turn, so that no value is ever cut. Each block is the text
-// of its members as the file writes them, with the comments just before
-// a member and after it on its line, and Loc.Anchor is the path of its
-// first member (Attrs["path_end"] that of its last).
+// Each member of a document's top-level value (an object's or mapping's
+// members, an array's or sequence's items; each value of JSON Lines) is
+// one code block, however long; a top-level scalar or empty container is
+// one block. Each block is the text of its member as the file writes it,
+// with the comments just before it and after it on its line, and
+// Loc.Anchor is its path.
 //
-// In an array that is split, a run of two or more records (objects whose
+// Wherever it is, a run of two or more records in an array (objects whose
 // members are all scalars, no key twice, in YAML with no anchor or tag)
 // is a table: a header row of their keys and a row per record, a cell
 // holding the value as written (a string in its quotes, its escapes
-// decoded). A top-level array of records is a table whatever its length.
-// The text before a table that is in no block (a key line, comments) is
-// a code block before it; a comment between two records ends the run.
+// decoded). A member that holds a run is cut around it, along its
+// structure: its text before the run and after it are code blocks (paths
+// of their first and last members), the run the table; a comment between
+// two records ends the run.
 const (
-	dataUnitBytes = DefaultDataBlockBytes
 	// AttrPathEnd is the path of a block's last member when it holds
 	// several: Loc.Anchor is the first's.
 	AttrPathEnd = "path_end"
@@ -94,7 +93,44 @@ type dUnit struct {
 	hasKey     bool
 	index      int
 	record     bool
+	inRun      bool // a record that begins a run with the one before or after it
 	cells      []dCell
+	// merged: u stands for members from it (which ends at firstEnd) to
+	// the last, at lastStart, whose key and index are lastKey, lastHasKey
+	// and lastIndex.
+	merged     bool
+	firstEnd   int
+	lastStart  int
+	lastKey    keyRef
+	lastHasKey bool
+	lastIndex  int
+}
+
+// merge makes u stand for the members from it to v, which follows it.
+func (u *dUnit) merge(v dUnit) {
+	last := v
+	if v.merged {
+		last = v.lastOf()
+	}
+	if !u.merged {
+		u.merged, u.firstEnd = true, u.end
+	}
+	u.end = v.end
+	u.lastStart, u.lastKey, u.lastHasKey, u.lastIndex = last.start, last.key, last.hasKey, last.index
+}
+
+// firstOf and lastOf are the first and last members u stands for.
+func (u dUnit) firstOf() dUnit {
+	f := u
+	f.merged = false
+	if u.merged {
+		f.end = u.firstEnd
+	}
+	return f
+}
+
+func (u dUnit) lastOf() dUnit {
+	return dUnit{start: u.lastStart, end: u.end, key: u.lastKey, hasKey: u.lastHasKey, index: u.lastIndex}
 }
 
 // dFrame is an open container.
@@ -104,6 +140,7 @@ type dFrame struct {
 	unit    dUnit
 	split   bool
 	kids    []dUnit // the members closed while it is not split
+	runSeen bool    // kids hold a run of records
 	n       int     // members so far
 	flat    bool    // an object whose members so far are all scalars
 	cells   []dCell
@@ -153,7 +190,6 @@ type dSplitter struct {
 	comment  func(line []byte) bool // a line that is only a comment
 	keyText  func(keyRef) string
 	cellText func(dCell) string
-	limit    int
 	text     *gofastcore.TextBudget
 	part     *gofastcore.Part
 
@@ -174,6 +210,10 @@ type dSplitter struct {
 	// last block begins (its key, the comments above it): the next block
 	// begins there, so that no line of the file is left out. -1 if none.
 	head int
+	// headAnchor is the path of the first member in the text from head,
+	// when members of a container cut around a run come before it: the
+	// block that begins at head has it, and its own as path_end.
+	headAnchor string
 }
 
 func (s *dSplitter) top() *dFrame {
@@ -198,8 +238,12 @@ func (s *dSplitter) event(ev dEvent) bool {
 		f := s.newFrame()
 		f.obj, f.unit, f.flat = ev.obj, u, ev.obj && !ev.props
 		s.stack = append(s.stack, f)
+		if p == nil {
+			// The top-level value: a block for each of its members.
+			s.becomeSplit(f, nil)
+			s.firstUnsplit = 1
+		}
 	case evScalar, evRaw:
-		s.check(ev.end)
 		p := s.top()
 		u := s.member(p, ev)
 		u.end = ev.end
@@ -210,13 +254,17 @@ func (s *dSplitter) event(ev dEvent) bool {
 		if ev.kind == evRaw || ev.comment {
 			p.flat = false
 		} else if p.obj && p.flat {
-			c := ev.cell
-			c.key = ev.key
-			p.cells = append(p.cells, c)
+			if p.n > MaxCSVColumns {
+				// Too wide for a row: no record, and its cells are not kept.
+				p.flat, p.cells = false, p.cells[:0]
+			} else {
+				c := ev.cell
+				c.key = ev.key
+				p.cells = append(p.cells, c)
+			}
 		}
 		s.add(p, u)
 	case evClose:
-		s.check(ev.end)
 		f := s.stack[len(s.stack)-1]
 		f.unit.end = ev.end
 		if ev.comment {
@@ -226,17 +274,26 @@ func (s *dSplitter) event(ev dEvent) bool {
 		if len(s.stack) > 1 {
 			p = s.stack[len(s.stack)-2]
 		}
+		if !f.split && !f.obj && f.runSeen {
+			// An array that holds a run of records: it and the members
+			// it is in are cut around the run, which is a table.
+			s.splitTo(len(s.stack) - 1)
+		}
 		// What f holds is made into blocks while f is open, so that
 		// paths can be written.
 		switch {
+		case f.split && p == nil && f.n == 0:
+			// An empty top-level container is a block.
+			s.emit(nil, f.unit, f.unit)
 		case f.split:
 			s.closeSplit(f, ev.end)
-		case p == nil && !f.obj && len(f.kids) >= 2 && allRecords(f.kids):
-			// A top-level array of records is a table.
-			s.becomeSplit(f, nil)
-			s.closeSplit(f, ev.end)
-		case p == nil:
-			s.emit(nil, f.unit, f.unit)
+		case p == s.stack[0] && s.format == "yaml" && f.n > 0 && ev.end > 0 && s.src[ev.end-1] != ']' && s.src[ev.end-1] != '}':
+			// A member of the top level that is a YAML block collection:
+			// the comment lines after it indented as far as its last
+			// member are its own, as for a collection cut into blocks.
+			if cs, ce := s.dedentComments(f, ev.end); cs >= 0 {
+				f.unit.end = ce
+			}
 		}
 		s.stack = s.stack[:len(s.stack)-1]
 		s.firstUnsplit = min(s.firstUnsplit, len(s.stack))
@@ -317,23 +374,37 @@ func (s *dSplitter) distinctKeys(cells []dCell) bool {
 	return true
 }
 
-func allRecords(us []dUnit) bool {
-	for _, u := range us {
-		if !u.record {
-			return false
+// pairRun reports whether the records a and b, one after the other in
+// an array, begin a run: no comment between them, and no more than
+// MaxCSVColumns keys in all. It does not depend on size.
+func (s *dSplitter) pairRun(a, b *dUnit) bool {
+	if s.comment != nil && s.commentIn(a.end, b.start) >= 0 {
+		return false
+	}
+	n := len(a.cells)
+	if n+len(b.cells) <= MaxCSVColumns {
+		return true
+	}
+	for _, c := range b.cells {
+		k, found := s.keyText(c.key), false
+		for _, d := range a.cells {
+			if s.keyText(d.key) == k {
+				found = true
+				break
+			}
+		}
+		if !found {
+			n++
 		}
 	}
-	return true
+	return n <= MaxCSVColumns
 }
 
-// check splits every open container that has grown past the limit by
-// pos, the outermost first.
-func (s *dSplitter) check(pos int) {
-	for s.firstUnsplit < len(s.stack) {
+// splitTo splits the open containers from the outermost not yet split to
+// the one at depth i: their members are made into blocks one by one.
+func (s *dSplitter) splitTo(i int) {
+	for s.firstUnsplit <= i {
 		f := s.stack[s.firstUnsplit]
-		if !f.split && pos-f.unit.start <= s.limit {
-			return
-		}
 		var p *dFrame
 		if s.firstUnsplit > 0 {
 			p = s.stack[s.firstUnsplit-1]
@@ -351,7 +422,22 @@ func (s *dSplitter) check(pos int) {
 func (s *dSplitter) becomeSplit(f, p *dFrame) {
 	if p != nil {
 		s.flushRun(p)
-		s.flushGroup(p)
+		if g := &p.group; g.n > 0 && p != s.stack[0] {
+			// The members of p before f are not a block of their own:
+			// with the text of f up to its first block, they are the
+			// text before the run (a member of the top level, by
+			// contrast, is a block of its own).
+			start := max(s.extendStart(g.start), s.lastEnd)
+			if s.head < 0 || start < s.head {
+				s.head = start
+			}
+			if s.headAnchor == "" {
+				s.headAnchor = s.path(p, g.first)
+			}
+			g.n = 0
+		} else {
+			s.flushGroup(p)
+		}
 	}
 	f.split, f.flat = true, false
 	if s.head < 0 && !f.virtual {
@@ -360,17 +446,46 @@ func (s *dSplitter) becomeSplit(f, p *dFrame) {
 	kids := f.kids
 	f.kids = nil
 	for _, u := range kids {
+		if u.merged {
+			// Members that were kept as one: the first, then the last,
+			// make the same block as all of them.
+			s.add(f, u.firstOf())
+			s.add(f, u.lastOf())
+			continue
+		}
 		s.add(f, u)
 	}
 }
 
 // add takes the closed member u of p.
 func (s *dSplitter) add(p *dFrame, u dUnit) {
+	p.lastStart, p.last = u.start, u.end
 	if !p.split {
+		// Only a run of records is looked for, and a container is only
+		// cut around one: members that are not in a run, one after
+		// another, are kept as one, so that what is held is not every
+		// member.
+		n := len(p.kids)
+		if u.record && n > 0 && p.kids[n-1].record && s.pairRun(&p.kids[n-1], &u) {
+			p.kids[n-1].inRun, u.inRun = true, true
+			p.runSeen = true
+		}
+		if !u.record && n > 0 && p.kids[n-1].record && !p.kids[n-1].inRun {
+			// A record alone is a member like any other.
+			p.kids[n-1].record, p.kids[n-1].cells = false, nil
+			if n > 1 && !p.kids[n-2].record {
+				p.kids[n-2].merge(p.kids[n-1])
+				p.kids = p.kids[:n-1]
+				n--
+			}
+		}
+		if n > 0 && !u.record && !p.kids[n-1].record {
+			p.kids[n-1].merge(u)
+			return
+		}
 		p.kids = append(p.kids, u)
 		return
 	}
-	p.lastStart, p.last = u.start, u.end
 	r := &p.run
 	if len(r.rows) > 0 && s.comment != nil && s.commentIn(r.end, u.start) >= 0 {
 		// A comment between two records ends the run: a table holds
@@ -397,14 +512,13 @@ func (s *dSplitter) fits(p *dFrame, u dUnit) bool {
 	return n <= MaxCSVColumns
 }
 
+// addGroup adds u to the members of p to be made into a block. A member
+// of the top-level value is a block of its own; in a container cut around
+// a run of records, the members between runs are one block.
 func (s *dSplitter) addGroup(p *dFrame, u dUnit) {
 	g := &p.group
-	if g.n > 0 && u.end-g.start > s.limit {
+	if len(s.stack) > 0 && p == s.stack[0] {
 		s.flushGroup(p)
-	}
-	if u.end-u.start > s.limit {
-		s.emit(p, u, u)
-		return
 	}
 	if g.n == 0 {
 		g.first, g.start = u, u.start
@@ -432,6 +546,7 @@ func (s *dSplitter) emit(p *dFrame, first, last dUnit) {
 		return
 	}
 	start, end := s.extendStart(first.start), s.extendEnd(last.end)
+	ha := s.headAnchor
 	start = s.gapComment(s.headed(max(start, s.lastEnd)))
 	if start >= end {
 		return
@@ -442,6 +557,12 @@ func (s *dSplitter) emit(p *dFrame, first, last dUnit) {
 		if first.start != last.start || first.index != last.index {
 			pathEnd = s.path(p, last)
 		}
+	}
+	if ha != "" {
+		if pathEnd == "" {
+			pathEnd = anchor
+		}
+		anchor = ha
 	}
 	s.block(start, end, anchor, pathEnd)
 }
@@ -546,6 +667,7 @@ func (s *dSplitter) headed(start int) int {
 		start = min(start, s.head)
 		s.head = -1
 	}
+	s.headAnchor = ""
 	return start
 }
 
@@ -621,7 +743,7 @@ func (s *dSplitter) closeSplit(f *dFrame, end int) {
 		}
 	}
 	g := &f.group
-	if cs >= 0 && len(f.run.rows) == 0 && g.n > 0 && ce-g.start <= s.limit {
+	if cs >= 0 && len(f.run.rows) == 0 && g.n > 0 {
 		g.end = ce
 		cs = -1
 	}
@@ -711,9 +833,14 @@ func (s *dSplitter) table(p *dFrame) {
 	// The text before the first row that is in no block (the key of the
 	// container, the comments above) is a code block of its own: a table
 	// holds values only.
+	ha := s.headAnchor
 	start := s.gapComment(s.headed(max(s.extendStart(r.rows[0].start), s.lastEnd)))
 	if pre := s.rowLine(r.rows[0].start); start < pre && !onlyPunct(s.src[start:pre]) {
-		s.block(start, pre, s.framePath(p), "")
+		if ha != "" {
+			s.block(start, pre, ha, s.framePath(p))
+		} else {
+			s.block(start, pre, s.framePath(p), "")
+		}
 		if s.spent {
 			return
 		}

@@ -2,6 +2,32 @@
 
 ## Unreleased
 
+- **JSON and YAML: a block for each member of the top-level value; no
+  block size.** go-fast is not a text splitter or chunker (core's README,
+  Series conventions). JSON and YAML were packed into blocks of about
+  1 KiB (`Extractor.DataBlockBytes`, `DefaultDataBlockBytes`, the
+  command's `-data-block-bytes`), a longer member split in turn; all of
+  that is removed. Now each member of a document's top-level value (each
+  key of a top-level object or mapping, each item of a top-level array or
+  sequence, each value of JSON Lines; per document in YAML) is one `code`
+  block however long, as written, its path in `Loc.Anchor` and its bytes
+  in `Loc`; a top-level scalar or empty container is one block. Comments
+  go with the member they belong to, as before: a comment after a YAML
+  block collection, indented as far as its last member, is in its block.
+  **Runs of records are tables wherever they are**, not only in a
+  container cut for its size, decided without regard to size: a member
+  that holds a run is cut around it along its structure, its text before
+  the run one `code` block (its first member's path, `path_end` the
+  array's), the table, then its text after the run. The members that are
+  not in a run are not each held while a member is read, so what is held
+  stays about the size of the output. Over the corpus's JSON, JSON Lines
+  and YAML files (135 dev, 38 held-out): 107 dev and 31 held-out files
+  change; dev blocks 7,832 to 7,018 (code 7,414 to 5,224, tables 418 to
+  1,794), held-out 9,534 to 3,606 (code 9,493 to 3,598, tables 41 to 8:
+  one JSON Lines file whose records were more than 1 KiB each, and so
+  were split into code blocks, is now one table of all its lines). Every
+  word of every input is in exactly one block's location, before and
+  after (1,742,609 words; none in no block, none in two).
 - **JSON and YAML: a run of records is one table**, however many records
   it has, where a run was cut into tables of 1,000 rows (or 2^20 cells),
   the later ones `Continued` with the header row repeated. Each row's

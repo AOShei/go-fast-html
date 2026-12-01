@@ -5,9 +5,10 @@
 // whose rows are one table block, each row's bytes in Table.RowLocs. A notebook is one part of kind body: its
 // Markdown cells read as Markdown is, its code cells as code blocks
 // followed by the blocks of their outputs. JSON and YAML are parsed and
-// cut along their structure: code blocks of members as written, with
-// their paths, and runs of records as tables; text that is neither is
-// read as lines. Markdown front matter is a block and metadata. Markdown is parsed as
+// cut along their structure, never by size: a code block for each member
+// of the top-level value as written, with its path, and runs of records
+// as tables wherever they are; text that is neither is one code block.
+// go-fast is not a chunker: no block or table is split by size or count. Markdown front matter is a block and metadata. Markdown is parsed as
 // CommonMark with the GFM tables, strikethrough, task lists and extended
 // autolinks, rendered to HTML and read as a page is, so its raw HTML gets
 // the same checks; blocks are located in the Markdown.

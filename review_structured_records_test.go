@@ -27,7 +27,7 @@ func TestReviewStructTableDropsCommentAbove(t *testing.T) {
 	for _, c := range []struct{ name, src, comment string }{
 		{"top.json", "// the users\n[{\"a\": 1}, {\"a\": 2}]\n", "the users"},
 		{"top.yaml", "# deploys the servers\n- name: a\n  x: 1\n- name: b\n  x: 2\n", "deploys the servers"},
-		{"nested.json", "{\n  // the users\n  \"users\": [\n    {\"a\": 1},\n    {\"a\": 2},\n    {\"b\": \"" + big(dataUnitBytes) + "\"}\n  ]\n}\n", "the users"},
+		{"nested.json", "{\n  // the users\n  \"users\": [\n    {\"a\": 1},\n    {\"a\": 2},\n    {\"b\": \"" + big(1024) + "\"}\n  ]\n}\n", "the users"},
 	} {
 		doc := reviewExtract(t, c.name, c.src, nil)
 		if all := reviewAllText(doc); !strings.Contains(all, c.comment) {
@@ -51,7 +51,7 @@ func TestReviewStructCommentBetweenRows(t *testing.T) {
 // closing bracket) is in no block: extendStart of the next member stops
 // at the "]," line, and trailing() only looks after the last block.
 func TestReviewStructCommentAfterLastMember(t *testing.T) {
-	src := "{\n  \"a\": [\n    \"" + big(dataUnitBytes) + "\",\n    1\n    // the end of a\n  ],\n  \"b\": 1\n}\n"
+	src := "{\n  \"a\": [\n    \"" + big(1024) + "\",\n    1\n    // the end of a\n  ],\n  \"b\": 1\n}\n"
 	doc := reviewExtract(t, "e.json", src, nil)
 	if all := reviewAllText(doc); !strings.Contains(all, "the end of a") {
 		t.Errorf("the comment after a's last member is lost")

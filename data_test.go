@@ -50,15 +50,20 @@ func TestDataJSON(t *testing.T) {
 	src := "\n{\r\n  \"name\": \"café\",\r\n\t\"list\": [1, 2],  \r\n  \"ctl\": \"a\x01b\"\r\n}\r\n\n"
 	doc := dataDoc(t, "a.json", src, nil)
 	b := doc.Parts[0].Blocks
-	if len(b) != 1 || b[0].Kind != gofastcore.KindCode || b[0].Attrs[gofastcore.AttrLanguage] != "json" {
+	// A block a member of the top-level value, as written but for line
+	// ends and control characters, with its path and bytes.
+	if len(b) != 3 || b[0].Kind != gofastcore.KindCode || b[0].Attrs[gofastcore.AttrLanguage] != "json" {
 		t.Fatalf("blocks: %+v", b)
 	}
-	want := "{\n  \"name\": \"café\",\n\t\"list\": [1, 2],  \n  \"ctl\": \"ab\"\n}"
-	if b[0].Text != want {
-		t.Errorf("text:\n%q\nwant\n%q", b[0].Text, want)
+	var got []string
+	for _, bl := range b {
+		got = append(got, bl.Loc.Anchor+"="+bl.Text)
 	}
-	if b[0].Loc.Offset != 1 || b[0].Loc.Length != int64(strings.LastIndex(src, "}")) {
-		t.Errorf("loc: %+v (input %d bytes)", b[0].Loc, len(src))
+	if want := "name={\n  \"name\": \"café\"|list=\t\"list\": [1, 2]|ctl=  \"ctl\": \"ab\""; strings.Join(got, "|") != want {
+		t.Errorf("blocks:\n%q\nwant\n%q", strings.Join(got, "|"), want)
+	}
+	if b[0].Loc.Offset != 1 || b[2].Loc.Offset+b[2].Loc.Length != int64(strings.LastIndex(src, "\"")+1) {
+		t.Errorf("loc: %+v %+v (input %d bytes)", b[0].Loc, b[2].Loc, len(src))
 	}
 	// Invalid JSON is text like any other.
 	doc = dataDoc(t, "b.json", "{not json", nil)
@@ -211,9 +216,7 @@ func FuzzData(f *testing.F) {
 			opts.Limits = gofastcore.Limits{MaxTextBytes: 600, MaxDecodedBytes: 2000}
 		}
 		for _, format := range []string{"json", "yaml"} {
-			// Small block sizes split small inputs: by the input's length,
-			// the default, 32 or 200 bytes.
-			e := &Extractor{Format: format, DataBlockBytes: []int{0, 32, 200}[len(b)%3]}
+			e := &Extractor{Format: format}
 			doc, err := e.Extract(context.Background(), bytes.NewReader(b), int64(len(b)), opts)
 			if errors.Is(err, ErrEncodingUnknown) {
 				e.Charset = "windows-1252"
@@ -278,7 +281,7 @@ func TestDataReview(t *testing.T) {
 		}
 	}
 	// A lone CR ends a line.
-	check("a.yaml", "a: 1\rb: 2\r---\rc: 3\r", "a: 1\nb: 2", "c: 3")
+	check("a.yaml", "a: 1\rb: 2\r---\rc: 3\r", "a: 1", "b: 2", "c: 3")
 	// Document markers and directives are not in the blocks: tab after
 	// ---; after ..., the next document, its directives first.
 	// (A mapping on the "---" line is not YAML: the file is read as lines.)
@@ -292,7 +295,7 @@ func TestDataReview(t *testing.T) {
 		t.Errorf("controls only: %+v", doc.Parts[0])
 	}
 	// Code is verbatim: ligatures are kept.
-	check("g.json", "{\"k\": \"\ufb01le\"}", "{\"k\": \"\ufb01le\"}")
+	check("g.json", "{\"k\": \"\ufb01le\"}", "{\"k\": \"\ufb01le\"")
 
 	// Pieces joined with line feeds give back the document: blank lines
 	// and white space at a split are kept.

@@ -1,7 +1,6 @@
 package gofasthtml
 
 import (
-	"context"
 	"fmt"
 	"strings"
 	"testing"
@@ -75,32 +74,34 @@ func table(rows, anchor, end string) structBlock {
 func big(n int) string { return strings.Repeat("x", n) }
 
 func TestStructJSONSmall(t *testing.T) {
-	// A top-level value that fits is one block, as written.
-	checkStruct(t, "a.json", "{\"a\": 1, \"b\": [1, 2]}\n", code(`{"a": 1, "b": [1, 2]}`, "", ""))
+	// A block for each member of the top-level value, as written, with
+	// its path; the opening bracket goes with the first, the closing one
+	// is in no block.
+	checkStruct(t, "a.json", "{\"a\": 1, \"b\": [1, 2]}\n", code(`{"a": 1`, "a", ""), code(`"b": [1, 2]`, "b", ""))
+	// A top-level scalar, or an empty container, is one block.
 	checkStruct(t, "b.json", "\"s\"", code(`"s"`, "", ""))
-	// A top-level array of records is a table whatever its length: the
-	// header row is the keys in the order first seen, a cell the value as
-	// written (a string in quotes, its escapes decoded), absent keys
-	// empty.
+	checkStruct(t, "b2.json", "// none\n{ }\n", code("// none\n{ }", "", ""))
+	// A top-level array of records is a table: the header row is the
+	// keys in the order first seen, a cell the value as written (a
+	// string in quotes, its escapes decoded), absent keys empty.
 	checkStruct(t, "c.json", `[{"id": 1, "n": "caf\u00e9 \"x\""}, {"id": 2, "ok": true, "z": null}]`,
 		table(`id|n|ok|z/1|"café "x""||/2||true|null`, "[0]", "[1]"))
 	// One record, or records with nested values, are not a table.
-	checkStruct(t, "d.json", `[{"id": 1}]`, code(`[{"id": 1}]`, "", ""))
-	checkStruct(t, "e.json", `[{"id": 1}, {"id": [2]}]`, code(`[{"id": 1}, {"id": [2]}]`, "", ""))
+	checkStruct(t, "d.json", `[{"id": 1}]`, code(`[{"id": 1}`, "[0]", ""))
+	checkStruct(t, "e.json", `[{"id": 1}, {"id": [2]}]`, code(`[{"id": 1}`, "[0]", ""), code(`{"id": [2]}`, "[1]", ""))
 }
 
-func TestStructJSONSplit(t *testing.T) {
-	x := big(dataUnitBytes)
+// TestStructJSONMembers: go-fast is not a chunker: a member of the top
+// level is one block however long, and its members are not split, nor
+// packed with others, by size.
+func TestStructJSONMembers(t *testing.T) {
+	x := big(1024)
 	src := "{\n  \"a\": 1,\n  \"b\": {\"c\": \"" + x + "\", \"d\": 2},\n  \"odd key\": [3]\n}\n"
-	// The top level is split; "b" is longer than a block and is split in
-	// turn, its long member a block of its own. The key lines of a split
-	// container go with its first block.
 	checkStruct(t, "a.json", src,
 		code("{\n  \"a\": 1", "a", ""),
-		code("  \"b\": {\"c\": \""+x+"\"", "b.c", ""),
-		code(`"d": 2`, "b.d", ""),
+		code("  \"b\": {\"c\": \""+x+"\", \"d\": 2}", "b", ""),
 		code(`  "odd key": [3]`, `["odd key"]`, ""))
-	// Members are packed into blocks of at most dataUnitBytes.
+	// 400 small items are 400 blocks, each with its path.
 	var b strings.Builder
 	b.WriteString("[\n")
 	for i := range 400 {
@@ -112,17 +113,21 @@ func TestStructJSONSplit(t *testing.T) {
 	b.WriteString("\n]\n")
 	doc := dataDoc(t, "p.json", b.String(), nil)
 	blocks := structBlocks(t, doc, b.String())
-	if len(blocks) < 2 || blocks[0].anchor != "[0]" || blocks[1].anchor == "" {
+	if len(blocks) != 400 || blocks[0].anchor != "[0]" || blocks[399].anchor != "[399]" || blocks[399].end != "" {
 		t.Fatalf("%d blocks: %+v", len(blocks), blocks[0])
 	}
-	for _, bl := range doc.Parts[0].Blocks {
-		if len(bl.Text) > dataUnitBytes+16 {
-			t.Errorf("block of %d bytes", len(bl.Text))
+	// A large nested value is one block.
+	b.Reset()
+	b.WriteString("{\"data\": [")
+	for i := range 5000 {
+		if i > 0 {
+			b.WriteString(", ")
 		}
+		fmt.Fprintf(&b, "[%d, %d]", i, i)
 	}
-	last := blocks[len(blocks)-1]
-	if last.end != "[399]" {
-		t.Errorf("last block ends at %q", last.end)
+	b.WriteString("], \"n\": 1}")
+	if bl := structBlocks(t, dataDoc(t, "q.json", b.String(), nil), b.String()); len(bl) != 2 || bl[0].anchor != "data" || bl[1].anchor != "n" {
+		t.Errorf("large member: %d blocks", len(bl))
 	}
 }
 
@@ -157,7 +162,7 @@ func TestStructJSONRecords(t *testing.T) {
 }
 
 func TestStructJSONComments(t *testing.T) {
-	x := big(dataUnitBytes)
+	x := big(1024)
 	// JSON with comments and a trailing comma (tsconfig.json): comment
 	// lines above a member, and a comment after it on its line, go with it;
 	// comments after the last block are a block.
@@ -172,9 +177,10 @@ func TestStructJSONLines(t *testing.T) {
 	src := "{\"a\": 1}\n{\"a\": 2, \"b\": \"x\"}\n\nnot json\n[1, 2]\n"
 	checkStruct(t, "l.jsonl", src,
 		table(`a|b/1|/2|"x"`, "[0]", "[1]"),
-		code("not json\n[1, 2]", "[2]", "[3]"))
-	// A .json with several values is read as JSON Lines.
-	checkStruct(t, "m.json", "1\n2\n", code("1\n2", "[0]", "[1]"))
+		code("not json", "[2]", ""),
+		code("[1, 2]", "[3]", ""))
+	// A .json with several values is read as JSON Lines: a block a value.
+	checkStruct(t, "m.json", "1\n2\n", code("1", "[0]", ""), code("2", "[1]", ""))
 }
 
 func TestStructJSONNotJSON(t *testing.T) {
@@ -196,18 +202,18 @@ func TestStructJSONNotJSON(t *testing.T) {
 	}
 	// Bytes that are not UTF-8 are U+FFFD: JSON is UTF-8.
 	doc = dataDoc(t, "u.json", "[\"\xff\x01\"]", nil)
-	if doc.Parts[0].Blocks[0].Text != "[\"\uFFFD\"]" || len(csvWarnings(doc, gofastcore.WarnTextUnmappedGlyphs)) != 1 {
+	if doc.Parts[0].Blocks[0].Text != "[\"\uFFFD\"" || len(csvWarnings(doc, gofastcore.WarnTextUnmappedGlyphs)) != 1 {
 		t.Errorf("not UTF-8: %+q %+v", doc.Parts[0].Blocks[0].Text, doc.Parts[0].Warnings)
 	}
 }
 
 func TestStructYAML(t *testing.T) {
-	x := strings.Repeat("y", dataUnitBytes)
+	x := strings.Repeat("y", 1024)
 	src := "# top\nname: demo  # the name\nlist:\n  - a\n  - b\nlong:\n  first: " + x + "\n  # about second\n  second: 2\n'odd key': [3]\n"
 	checkStruct(t, "a.yaml", src,
-		code("# top\nname: demo  # the name\nlist:\n  - a\n  - b", "name", "list"),
-		code("long:\n  first: "+x, "long.first", ""),
-		code("  # about second\n  second: 2", "long.second", ""),
+		code("# top\nname: demo  # the name", "name", ""),
+		code("list:\n  - a\n  - b", "list", ""),
+		code("long:\n  first: "+x+"\n  # about second\n  second: 2", "long", ""),
 		code("'odd key': [3]", `["odd key"]`, ""))
 	// A split sequence of mappings of scalars: a table, quoted values in
 	// their quotes, an alias as written.
@@ -247,18 +253,19 @@ func TestStructYAML(t *testing.T) {
 func TestStructYAMLDocuments(t *testing.T) {
 	var x string
 	src := "a: 1\n# after a\n---\n# about b\nb: 2\n---\n- c\n"
+	// Each document's top-level value is cut into its members; a comment
+	// after a document's last member is in its block.
 	doc := checkStruct(t, "d.yaml", src,
-		code("a: 1", "", ""),
-		code("# after a", "", ""),
-		code("# about b\nb: 2", "", ""),
-		code("- c", "", ""))
+		code("a: 1\n# after a", "a", ""),
+		code("# about b\nb: 2", "b", ""),
+		code("- c", "[0]", ""))
 	for i, b := range doc.Parts[0].Blocks {
-		if want := []string{"1", "1", "2", "3"}[i]; b.Attrs[AttrDocument] != want {
+		if want := []string{"1", "2", "3"}[i]; b.Attrs[AttrDocument] != want {
 			t.Errorf("block %d document %q", i, b.Attrs[AttrDocument])
 		}
 	}
 	// A key that is a collection is written as its text.
-	x = strings.Repeat("z", dataUnitBytes)
+	x = strings.Repeat("z", 1024)
 	checkStruct(t, "k.yaml", "? [a, b]\n: 1\nc: "+x+"\n", code("? [a, b]\n: 1", `["[a, b]"]`, ""), code("c: "+x, "c", ""))
 	// Text that is not YAML is read as lines.
 	doc = checkStruct(t, "n.yaml", "a: [1\nb: 2\n", code("a: [1\nb: 2", "", ""))
@@ -291,40 +298,6 @@ func TestDetectNewExtensions(t *testing.T) {
 		if got := Detect(name, nil); got != want {
 			t.Errorf("Detect(%q) = %q", name, got)
 		}
-	}
-}
-
-// Extractor.DataBlockBytes sets the size JSON and YAML are cut to.
-func TestDataBlockBytes(t *testing.T) {
-	var b strings.Builder
-	b.WriteString("{")
-	for i := range 40 {
-		if i > 0 {
-			b.WriteString(",\n")
-		}
-		fmt.Fprintf(&b, " \"k%02d\": \"%s\"", i, strings.Repeat("v", 90))
-	}
-	b.WriteString("\n}\n") // 40 members of about 100 bytes: 4 KiB
-	src := b.String()
-	blocks := func(n int) int {
-		doc, err := (&Extractor{Format: "json", DataBlockBytes: n}).Extract(context.Background(), strings.NewReader(src), int64(len(src)), &gofastcore.Options{})
-		if err != nil || doc.Validate() != nil {
-			t.Fatal(err)
-		}
-		return len(doc.Parts[0].Blocks)
-	}
-	// The default is 1 KiB: about ten members a block.
-	if n := blocks(0); n != 4 && n != 5 {
-		t.Errorf("default: %d blocks", n)
-	}
-	if n := blocks(-1); n != blocks(0) {
-		t.Errorf("negative: %d blocks", n)
-	}
-	if n := blocks(8 << 10); n != 1 {
-		t.Errorf("8 KiB: %d blocks", n)
-	}
-	if n := blocks(100); n != 40 {
-		t.Errorf("100 bytes: %d blocks", n)
 	}
 }
 
@@ -379,4 +352,29 @@ func TestRecordsOneTable(t *testing.T) {
 	if len(tables) != 1 || len(tables[0].Rows) < 100 || len(tables[0].Rows) >= 2501 || !doc.Parts[0].Has(gofastcore.WarnLimitExceeded) {
 		t.Errorf("under the budget: %d tables, warnings %+v", len(tables), doc.Parts[0].Warnings)
 	}
+}
+
+// TestStructRunsAnywhere: a run of records is a table wherever it is, not
+// only in a container cut for its size; the member it is in is cut
+// around it, along its structure: its text before the run is one code
+// block (the path of its first member, path_end the array's), the run the
+// table, the text after it a code block.
+func TestStructRunsAnywhere(t *testing.T) {
+	checkStruct(t, "u.json", `{"meta": {"v": 1, "rows": [{"k":1}, {"k":2}], "after": [1, 2], "x": 3}, "d": 2}`,
+		code(`{"meta": {"v": 1, "rows": [`, "meta.v", "meta.rows"),
+		table("k/1/2", "meta.rows[0]", "meta.rows[1]"),
+		code(`"after": [1, 2], "x": 3`, "meta.after", "meta.x"),
+		code(`"d": 2`, "d", ""))
+	checkStruct(t, "v.json", `{"meta": {"v": 1, "sub": {"w": 2, "rows": [{"k":1}, {"k":2}]}}}`,
+		code(`{"meta": {"v": 1, "sub": {"w": 2, "rows": [`, "meta.v", "meta.sub.rows"),
+		table("k/1/2", "meta.sub.rows[0]", "meta.sub.rows[1]"))
+	checkStruct(t, "u.yaml", "top:\n  items:\n    - {a: 1}\n    - {a: 2}\n  # tail of items\n  other: 3\nz: 1\n",
+		code("top:\n  items:", "top.items", ""),
+		table("a/1/2", "top.items[0]", "top.items[1]"),
+		code("  # tail of items\n  other: 3", "top.other", ""),
+		code("z: 1", "z", ""))
+	// Records apart, or one alone, are no run: the member is one block.
+	checkStruct(t, "w.json", `{"a": [{"k": 1}, 2, {"k": 3}], "b": [{"k": 1}]}`,
+		code(`{"a": [{"k": 1}, 2, {"k": 3}]`, "a", ""),
+		code(`"b": [{"k": 1}]`, "b", ""))
 }
