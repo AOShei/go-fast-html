@@ -34,7 +34,8 @@ const (
 	kHTML
 	kHR
 	kTable
-	kRefdefs // a paragraph that held only link reference definitions
+	kRefdefs  // a paragraph that held only link reference definitions
+	kFootnote // a GFM footnote definition, [^label]: text
 )
 
 type hline struct {
@@ -72,6 +73,7 @@ type block struct {
 	htmlType           int
 	rows               [][]string // of a table: the header row first
 	task               uint8      // of a task-list item's paragraph: 1 open, 2 done
+	label              string     // of a footnote definition, normalized
 }
 
 // Ref is a link reference definition.
@@ -81,6 +83,9 @@ type Ref struct{ Dest, Title string }
 type Doc struct {
 	root *block
 	refs map[string]Ref
+	// notes are the footnote definitions (GFM), the first of each label,
+	// in source order.
+	notes []*block
 	// GFM turns on the inline extensions of GitHub Flavored Markdown
 	// when the document is rendered: strikethrough, task-list items and
 	// extended autolinks. Parse sets it; RenderSpec ignores it. Tables
@@ -103,6 +108,8 @@ type parser struct {
 	allClosed            bool
 	refs                 map[string]Ref
 	replaced             int // character references read as U+FFFD
+	notes                []*block
+	noteLabels           map[string]bool
 }
 
 // Parse parses src, which must be UTF-8.
@@ -134,7 +141,7 @@ func Parse(ctx context.Context, src string) (*Doc, error) {
 	for p.tip != nil {
 		p.finalize(p.tip)
 	}
-	return &Doc{root: p.doc, refs: p.refs, GFM: true, replaced: p.replaced}, nil
+	return &Doc{root: p.doc, refs: p.refs, GFM: true, replaced: p.replaced, notes: p.notes}, nil
 }
 
 func (p *parser) peek(i int) int {
@@ -276,7 +283,7 @@ func (p *parser) incorporate(line string) {
 }
 
 func maybeSpecial(c int) bool {
-	return c >= 0 && strings.IndexByte("#`~*+_=<>-0123456789", byte(c)) >= 0
+	return c >= 0 && strings.IndexByte("#`~*+_=<>-0123456789[", byte(c)) >= 0
 }
 
 // cont tries to continue an open block with the current line: 0 it
@@ -302,6 +309,20 @@ func (p *parser) cont(b *block) int {
 			p.advanceNextNonspace()
 		case p.indent >= b.markerOffset+b.padding:
 			p.advanceOffset(b.markerOffset+b.padding, true)
+		default:
+			return 1
+		}
+		return 0
+	case kFootnote:
+		// Continued by lines indented four columns, and blank lines.
+		switch {
+		case p.blank:
+			if len(b.children) == 0 {
+				return 1
+			}
+			p.advanceNextNonspace()
+		case p.indent >= 4:
+			p.advanceOffset(4, true)
 		default:
 			return 1
 		}
@@ -372,7 +393,7 @@ func (p *parser) closeUnmatched() {
 
 func canContain(parent, child kind) bool {
 	switch parent {
-	case kDoc, kQuote, kItem:
+	case kDoc, kQuote, kItem, kFootnote:
 		return child != kItem
 	case kList:
 		return child == kItem

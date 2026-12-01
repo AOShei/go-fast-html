@@ -2,6 +2,22 @@
 
 ## Unreleased
 
+- **Declared footnotes are `footnote` blocks** (audit H5; as the Office
+  libraries give them). An element whose `epub:type` is `footnote`,
+  `endnote` or `rearnote` (EPUB 3), or whose `role` is `doc-footnote` or
+  `doc-endnote` (DPUB-ARIA), is one `footnote` block, its paragraphs a
+  line each, where it was paragraphs or list items. A declared note
+  reference to it (`epub:type="noteref"`, `role="doc-noteref"`, a link
+  to `#id`) gives it `Marker`, the reference's text, and it follows the
+  block the reference stands in (core's rule 9); one no reference in the
+  page points to stays where it is. Markdown reads GFM footnotes
+  (`[^label]`, `[^label]: text` with its indented lines), not read
+  before: rendered as DPUB-ARIA endnotes, they are footnote blocks
+  numbered as GitHub numbers them, each after the paragraph that first
+  refers to it, located at its definition; a definition nothing refers to
+  is kept, at the end. Over the corpus: 6 footnotes in 3 dev files (two
+  Standard Ebooks, whose endnotes are a chapter of their own, and the
+  Python tutorial), 163 in 4 held-out files.
 - **Every `<meta name>` and `<meta property>` is kept** (audit H4). Only
   author, description, keywords and generator were read; the others
   (Open Graph, `article:published_time`, Dublin Core, `date`, `robots`)

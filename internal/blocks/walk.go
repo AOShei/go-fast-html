@@ -162,6 +162,10 @@ type walker struct {
 	link string
 	// metaNames counts the names of meta elements in Extra.
 	metaNames int
+	// footnoteIDs: the id of each footnote block, by its index;
+	// noteRefs: the note references, in the order met.
+	footnoteIDs map[int]string
+	noteRefs    []noteRefAt
 }
 
 // newBuf returns a buffer whose dropped control characters are counted
@@ -186,6 +190,7 @@ func Walk(ctx context.Context, root *dom.Node, cfg Config) (*Result, error) {
 		return nil, err
 	}
 	w.flush()
+	w.placeNotes()
 	return w.res, nil
 }
 
@@ -216,6 +221,10 @@ func (w *walker) element(n *dom.Node) {
 	w.activeAttrs(n)
 	w.attrNotes(n)
 	w.itemValue(n)
+	if w.cell == 0 && !w.inHead && isFootnote(n) {
+		w.footnote(n)
+		return
+	}
 	if n.NS != dom.HTML {
 		if n.NS == dom.SVG {
 			switch n.Name {
@@ -443,6 +452,13 @@ func (w *walker) inline(n *dom.Node, style gofastcore.Style) {
 	}
 	href := ""
 	if n.NS == dom.HTML && n.Name == "a" {
+		if id := noteRef(n); id != "" {
+			text, ok := elementText(n, 64)
+			if !ok || len(text) > 64 {
+				text = "" // not a mark: no Marker
+			}
+			w.noteRefs = append(w.noteRefs, noteRefAt{id: id, text: text, at: -1})
+		}
 		href, _ = n.Attr("href")
 		href = strings.TrimSpace(href)
 		if isScriptURL(href) {
@@ -549,6 +565,13 @@ func (w *walker) emit(b gofastcore.Block) {
 		w.res.Cut = true
 		w.stop = true
 		return
+	}
+	if w.cell == 0 && b.Kind != gofastcore.KindNote && b.Kind != gofastcore.KindFootnote {
+		// The note references read since the last such block stand in
+		// this one.
+		for i := len(w.noteRefs) - 1; i >= 0 && w.noteRefs[i].at < 0; i-- {
+			w.noteRefs[i].at = len(w.res.Blocks)
+		}
 	}
 	w.res.Blocks = append(w.res.Blocks, b)
 }
