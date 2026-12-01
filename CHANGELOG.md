@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- **Pins go-fast-core v0.1.33** (after v0.1.31). The pin alone changes
+  no output: over the public corpus (10,313 dev and 3,414 held-out
+  files) and the repository's test data, with spans on and off, every
+  document is the same as on v0.1.31.
 - **Subtitle cues with no text** are counted under codes of their own,
   `srt.empty_cue` and `vtt.empty_cue` (info), instead of
   `input.repaired`: nothing is damaged or repaired, and core keeps a
