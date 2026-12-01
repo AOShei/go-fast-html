@@ -142,6 +142,9 @@ type walker struct {
 	// longIDs holds the elements whose id was too long to be an anchor,
 	// to count each once.
 	longIDs map[*dom.Node]bool
+	// link is the address of the a element the walk is inside, as a link
+	// span over its text has it: an image there links to it.
+	link string
 }
 
 // newBuf returns a buffer whose dropped control characters are counted
@@ -424,6 +427,9 @@ func (w *walker) inline(n *dom.Node, style gofastcore.Style) {
 	}
 	if href != "" {
 		href = cleanRef(href)
+		outer := w.link
+		w.link = href
+		defer func() { w.link = outer }()
 	}
 	if !w.cfg.Spans || style == 0 && href == "" {
 		w.children(n)
@@ -510,7 +516,7 @@ func (w *walker) emit(b gofastcore.Block) {
 		cost += len(s.Href)
 	}
 	if b.Image != nil {
-		cost += len(b.Image.ID) + len(b.Image.Data)
+		cost += len(b.Image.ID) + len(b.Image.Href) + len(b.Image.Data)
 	}
 	if !w.cfg.Budget.Take(cost) {
 		w.res.Cut = true

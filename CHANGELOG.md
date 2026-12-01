@@ -2,6 +2,17 @@
 
 ## Unreleased
 
+- **`Image.Href`** (core v0.1.33): a picture inside a link (`<a href>`
+  around an `img`, a `picture`'s `img`, an SVG `image`; in Markdown
+  `[![alt](src)](href)`) has the link's address, as written, as a link
+  span over text has it, with `Options.Spans` as links are. It counts
+  against the text budget. `Markdown()` writes the link around the
+  picture. go-fast-odf gives a picture inside a drawing's link the same
+  way. Over the corpus with spans on, 757 pictures in 57 files gain an
+  address: dev 630 in 42 files (HTML 268 in 13, MHTML 193 in 10, Markdown
+  17 in 3, EPUB 1; and the HTML of 11 feeds and 4 mails read as pages,
+  151), held-out 127 in 15; nothing else changes. With spans off nothing
+  changes.
 - **`input.external_reference` is worded by core's
   `ExternalReferenceMessage`**, as in every library, and names the kinds
   of reference found, in the words go-fast-odf uses for the same things:
