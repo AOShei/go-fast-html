@@ -23,7 +23,7 @@ const maxKeyLabel = 256
 
 // yamlStructure reads decoded YAML into part by its structure, as
 // jsonStructure does JSON. It returns no splitter, having made nothing,
-// when the text is not YAML; the caller reads it as lines.
+// when the text is not YAML; the caller makes it one block.
 func (e *Extractor) yamlStructure(ctx context.Context, src []byte, m *charset.Map,
 	part *gofastcore.Part, text *gofastcore.TextBudget) (*dSplitter, *yaml.SyntaxError, error) {
 	// A first reading: is it YAML, and how many documents.

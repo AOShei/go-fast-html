@@ -125,8 +125,8 @@ func TestDataSplit(t *testing.T) {
 	if rows != 2500 {
 		t.Errorf("%d rows", rows)
 	}
-	// A value is never cut: one longer than a block is a block of its own.
-	long := strings.Repeat("\u00e9", dataBlockBytes)
+	// A value is never cut, nor packed with others.
+	long := strings.Repeat("\u00e9", 300<<10)
 	doc = dataDoc(t, "l.json", "[\n1,\n\""+long+"\",\n2\n]", nil)
 	if bl := doc.Parts[0].Blocks; len(bl) != 3 || bl[0].Text != "[\n1" || bl[1].Text != "\""+long+"\"" || bl[2].Text != "2" ||
 		bl[1].Loc.Anchor != "[1]" {
@@ -284,8 +284,8 @@ func TestDataReview(t *testing.T) {
 	check("a.yaml", "a: 1\rb: 2\r---\rc: 3\r", "a: 1", "b: 2", "c: 3")
 	// Document markers and directives are not in the blocks: tab after
 	// ---; after ..., the next document, its directives first.
-	// (A mapping on the "---" line is not YAML: the file is read as lines.)
-	check("b.yaml", "a: 1\n---\tb: 2\n", "a: 1", "---\tb: 2")
+	// (A mapping on the "---" line is not YAML: the file is one block.)
+	check("b.yaml", "a: 1\n---\tb: 2\n", "a: 1\n---\tb: 2")
 	check("c.yaml", "a: 1\n...\nb: 2\n", "a: 1", "b: 2")
 	check("d.yaml", "a: 1\n...\n%YAML 1.2\n---\nb: 2\n", "a: 1", "b: 2")
 	// Lines of control characters only are blank.
@@ -297,8 +297,8 @@ func TestDataReview(t *testing.T) {
 	// Code is verbatim: ligatures are kept.
 	check("g.json", "{\"k\": \"\ufb01le\"}", "{\"k\": \"\ufb01le\"")
 
-	// Pieces joined with line feeds give back the document: blank lines
-	// and white space at a split are kept.
+	// A long member is one block, blank lines and white space in it
+	// kept.
 	var b strings.Builder
 	b.WriteString("text: |\n")
 	for range 998 {
@@ -313,7 +313,7 @@ func TestDataReview(t *testing.T) {
 	if strings.Join(joined, "\n")+"\n" != b.String() {
 		t.Errorf("blank lines at a split lost: %d blocks", len(joined))
 	}
-	ws := "a\n" + strings.Repeat(" ", dataBlockBytes+100) + "b\n"
+	ws := "a\n" + strings.Repeat(" ", 300<<10) + "b\n"
 	doc = dataDoc(t, "i.json", ws, nil)
 	joined = joined[:0]
 	for _, bl := range doc.Parts[0].Blocks {
@@ -323,7 +323,7 @@ func TestDataReview(t *testing.T) {
 		t.Errorf("white space at a split lost: %d blocks", len(joined))
 	}
 
-	// A document after a split is not Continued.
+	// A document after a long one is not Continued.
 	b.Reset()
 	for range 1000 {
 		b.WriteString("a: 1\n")
@@ -349,5 +349,44 @@ func TestDataReview(t *testing.T) {
 	doc = dataDoc(t, "l.json", strings.Repeat("x\n", 1000), &gofastcore.Options{Limits: gofastcore.Limits{MaxDecodedBytes: 100}})
 	if w := csvWarnings(doc, gofastcore.WarnLimitExceeded); len(w) != 1 || !strings.HasSuffix(w[0], "(1900 bytes)") {
 		t.Errorf("decode: %q", w)
+	}
+}
+
+// TestDataNotParsed: text that is not JSON or YAML (a syntax error, nesting
+// past the bound) is one code block, verbatim, from its first line with
+// text to its last, however long: go-fast does not split by size. Where
+// the text budget ends, the block ends at a line end, with
+// limit.exceeded, and nothing continues it.
+func TestDataNotParsed(t *testing.T) {
+	var b strings.Builder
+	b.WriteString("\n\n{\n")
+	for i := range 3000 {
+		fmt.Fprintf(&b, "  \"k%d\": %d,\n", i, i)
+	}
+	b.WriteString("  \"bad\" 1\n}\n\n")
+	src := b.String()
+	doc := dataDoc(t, "n.json", src, nil)
+	bl := doc.Parts[0].Blocks
+	if len(bl) != 1 || bl[0].Continued || bl[0].Loc.Offset != 2 || src[bl[0].Loc.Offset:bl[0].Loc.Offset+bl[0].Loc.Length] != strings.TrimSpace(src)+"\n" ||
+		bl[0].Text != strings.TrimSpace(src) || doc.Metadata.Extra[ExtraJSONSyntaxError] == "" {
+		t.Fatalf("%d blocks, loc %+v", len(bl), bl[0].Loc)
+	}
+	deep := strings.Repeat("- ", 700) + "x\n" + strings.Repeat("a: 1\n", 2000)
+	doc = dataDoc(t, "d.yaml", deep, nil)
+	if bl := doc.Parts[0].Blocks; len(bl) != 1 || bl[0].Text != strings.TrimSpace(deep) || len(csvWarnings(doc, gofastcore.WarnLimitExceeded)) != 1 {
+		t.Errorf("deep: %d blocks, %+v", len(bl), doc.Parts[0].Warnings)
+	}
+	// The budget: lines up to it, then limit.exceeded with the lines not
+	// read.
+	doc = dataDoc(t, "n.json", src, &gofastcore.Options{Limits: gofastcore.Limits{MaxTextBytes: gofastcore.BlockCost + 1000}})
+	bl = doc.Parts[0].Blocks
+	w := csvWarnings(doc, gofastcore.WarnLimitExceeded)
+	if len(bl) != 1 || len(bl[0].Text) > 1000 || len(bl[0].Text) < 900 || strings.HasSuffix(bl[0].Text, "\n") || len(w) != 1 || !strings.Contains(w[0], "lines not read") {
+		t.Errorf("budget: %d blocks of %d bytes, %q", len(bl), len(bl[0].Text), w)
+	}
+	// One line longer than the budget is cut at a character boundary.
+	doc = dataDoc(t, "l.json", "["+strings.Repeat("\u00e9", 2000)+"\n", &gofastcore.Options{Limits: gofastcore.Limits{MaxTextBytes: gofastcore.BlockCost + 101}})
+	if bl := doc.Parts[0].Blocks; len(bl) != 1 || len(bl[0].Text) != 101 || !utf8.ValidString(bl[0].Text) {
+		t.Errorf("one long line: %+v", bl)
 	}
 }

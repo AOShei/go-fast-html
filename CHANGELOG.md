@@ -2,6 +2,20 @@
 
 ## Unreleased
 
+- **Text that is not JSON or YAML is one code block.** A file with a
+  syntax error, nested deeper than 512, or cut by the decode budget was
+  read as lines in pieces of 1,000 lines or 256 KiB, the later ones
+  `Continued`, and a YAML file of several documents in a block (or
+  pieces) a document. It is now one `code` block, verbatim but for
+  control characters and line ends, from its first line with text to its
+  last, with its bytes in `Loc`; the syntax error stays in
+  `Metadata.Extra`. Where the text budget ends, the block ends at a line
+  end (inside a line only when not one line fits), with `limit.exceeded`
+  giving the lines not read. The `limit.exceeded` of nesting past the
+  bound now says the file "was read as text, one block". Over the corpus
+  no file read so was longer than one piece: the block counts do not
+  change, and the one file nested past the bound changes only that
+  message.
 - **JSON and YAML: a block for each member of the top-level value; no
   block size.** go-fast is not a text splitter or chunker (core's README,
   Series conventions). JSON and YAML were packed into blocks of about

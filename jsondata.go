@@ -101,7 +101,7 @@ func planJSON(ctx context.Context, src []byte, lines, oneLine bool) (jsonPlan, e
 // jsonStructure reads decoded JSON into part by its structure. It
 // returns no splitter, having made nothing, when the text is not JSON:
 // one value with a syntax error (returned), or no value; the caller reads
-// it as lines.
+// it as one block.
 // A file named as JSON Lines, or holding several values, is a sequence
 // of values whose lines that are not JSON are blocks as written.
 func (e *Extractor) jsonStructure(ctx context.Context, src []byte, m *charset.Map, name string,

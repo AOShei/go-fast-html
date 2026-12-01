@@ -35,7 +35,7 @@ const (
 	AttrPathEnd = "path_end"
 	// ExtraJSONSyntaxError and ExtraYAMLSyntaxError, in Metadata.Extra,
 	// say where and why a JSON or YAML file is not JSON or YAML; it is
-	// then read as lines.
+	// then one code block.
 	ExtraJSONSyntaxError = "json.syntax_error"
 	ExtraYAMLSyntaxError = "yaml.syntax_error"
 )
