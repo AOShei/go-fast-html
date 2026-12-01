@@ -2,6 +2,40 @@
 
 ## Unreleased
 
+- **Image map areas keep their address.** The notes of an `area` with an
+  `href` (its `alt`, and its `title` or `aria-label`) carry the address,
+  as written, as a link span over their whole text, with
+  `Options.Spans`; the address was not given. go-fast-odf gives the notes
+  of an image map's area the same link. An area with an address and no
+  text has no note, and its address is still not given. A `javascript:`
+  address on an area is now counted in `input.active_content`, as on a
+  link and as go-fast-odf counts an area's macro link. No file of the
+  corpus has an area with text: nothing there changes.
+- **`Image.Href`** (core v0.1.33): a picture inside a link (`<a href>`
+  around an `img`, a `picture`'s `img`, an SVG `image`; in Markdown
+  `[![alt](src)](href)`) has the link's address, as written, as a link
+  span over text has it, with `Options.Spans` as links are. It counts
+  against the text budget. `Markdown()` writes the link around the
+  picture. go-fast-odf gives a picture inside a drawing's link the same
+  way. Over the corpus with spans on, 757 pictures in 57 files gain an
+  address: dev 630 in 42 files (HTML 268 in 13, MHTML 193 in 10, Markdown
+  17 in 3, EPUB 1; and the HTML of 11 feeds and 4 mails read as pages,
+  151), held-out 127 in 15; nothing else changes. With spans off nothing
+  changes.
+- **`input.external_reference` is worded by core's
+  `ExternalReferenceMessage`**, as in every library, and names the kinds
+  of reference found, in the words go-fast-odf uses for the same things:
+  `3 references to files or addresses outside the document (linked
+  pictures, a script); nothing was fetched`, where it said `3 resources
+  loaded from elsewhere, not counting hyperlinks; nothing was fetched`.
+  A `<meta http-equiv=refresh>` with an address is `an address to reload
+  from`, as go-fast-odf words a document's instruction to reload from an
+  address. Counts do not change. Over the corpus, the message of the 97
+  files that have one changes (68 dev, 29 held-out); nothing else does.
+- **Pins go-fast-core v0.1.33** (after v0.1.31). The pin alone changes
+  no output: over the public corpus (10,313 dev and 3,414 held-out
+  files) and the repository's test data, with spans on and off, every
+  document is the same as on v0.1.31.
 - **Subtitle cues with no text** are counted under codes of their own,
   `srt.empty_cue` and `vtt.empty_cue` (info), instead of
   `input.repaired`: nothing is damaged or repaired, and core keeps a

@@ -122,8 +122,8 @@ func TestOrder(t *testing.T) {
 	if got := strings.Join(kinds, " "); got != "paragraph:ab note:c image:i paragraph:d" {
 		t.Errorf("order %s", got)
 	}
-	if r.External != 1 {
-		t.Errorf("external %d", r.External)
+	if r.External.Total() != 1 || r.External[RefPicture] != 1 {
+		t.Errorf("external %v", r.External)
 	}
 }
 
@@ -143,8 +143,11 @@ func TestActiveAndMeta(t *testing.T) {
 	if r.Active != 3 {
 		t.Errorf("active %d", r.Active)
 	}
-	if r.External != 2 || r.Stylesheets != 1 {
-		t.Errorf("external %d stylesheets %d", r.External, r.Stylesheets)
+	if r.External.Total() != 2 || r.External[RefReload] != 1 || r.External[RefStylesheet] != 1 || r.Stylesheets != 1 {
+		t.Errorf("external %v stylesheets %d", r.External, r.Stylesheets)
+	}
+	if d := r.External.Detail(); d != "a stylesheet, an address to reload from" {
+		t.Errorf("detail %q", d)
 	}
 	if r.Meta.Title != "T" || r.Meta.Language != "fr" || len(r.Meta.Keywords) != 1 {
 		t.Errorf("meta %+v", r.Meta)

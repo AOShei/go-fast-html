@@ -461,6 +461,33 @@ func TestWarnings(t *testing.T) {
 	if !codes[gofastcore.WarnInputActiveContent] || !codes[gofastcore.WarnInputExternalReference] {
 		t.Errorf("warnings %+v", doc.Warnings)
 	}
+}
+
+// TestExternalReferenceMessage: the message is core's, naming the kinds
+// found; a refresh to an address is worded as go-fast-odf words a
+// document's instruction to reload from an address.
+func TestExternalReferenceMessage(t *testing.T) {
+	for _, c := range []struct{ src, want string }{
+		{`<script src=a.js></script><img src="http://x/y.png"><img src=z.png>`,
+			"3 references to files or addresses outside the document (linked pictures, a script); nothing was fetched"},
+		{`<meta http-equiv=refresh content="5; url=http://x/">`,
+			"1 reference to a file or address outside the document (an address to reload from); nothing was fetched"},
+		{`<link rel=stylesheet href=s.css><link rel=icon href=i.png><iframe src=f.html></iframe><frame src=g.html>` +
+			`<object data=o.swf></object><embed src=e.swf><video src=v.mp4></video><form action=/go></form><input type=image src=b.png>`,
+			"9 references to files or addresses outside the document (a linked picture, a linked object, a plug-in, frames, " +
+				"a stylesheet, a media file, a form target, a linked resource); nothing was fetched"},
+	} {
+		doc := extract(t, c.src, nil)
+		var got []string
+		for _, w := range doc.Warnings {
+			if w.Code == gofastcore.WarnInputExternalReference {
+				got = append(got, w.Message)
+			}
+		}
+		if len(got) != 1 || got[0] != c.want {
+			t.Errorf("%s:\n got %q\nwant %q", c.src, got, c.want)
+		}
+	}
 	if doc := extract(t, "", nil); !doc.Parts[0].Has(gofastcore.WarnPartNoText) {
 		t.Errorf("empty: %+v", doc.Parts[0].Warnings)
 	}

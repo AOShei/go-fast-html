@@ -29,7 +29,7 @@ func (w *walker) meta(n *dom.Node) {
 	content, _ := n.Attr("content")
 	if eq, ok := n.Attr("http-equiv"); ok && strings.EqualFold(strings.TrimSpace(eq), "refresh") {
 		if strings.Contains(strings.ToLower(content), "url") {
-			w.res.External++
+			w.res.External[RefReload]++
 		}
 		return
 	}
@@ -86,6 +86,8 @@ func (w *walker) metaValue(s string, ctl int) string {
 }
 
 // image emits an img as an image block, after the block it stands in.
+// Inside an a element with an address, Image.Href is that address, with
+// Config.Spans as the link span over text is.
 func (w *walker) image(n *dom.Node) {
 	w.res.Images++
 	src, _ := n.Attr("src")
@@ -99,13 +101,17 @@ func (w *walker) image(n *dom.Node) {
 	src = strings.TrimSpace(src)
 	data := hasScheme(src, "data")
 	if src != "" && !data && !isScriptURL(src) {
-		w.external(src)
+		w.external(src, RefPicture)
 	}
 	if w.cfg.Images == gofastcore.ImagesNone {
 		return
 	}
 	alt, _ := n.Attr("alt")
 	img := &gofastcore.Image{}
+	if w.cfg.Spans {
+		// A picture inside a link: where the link goes, as written.
+		img.Href = w.link
+	}
 	if v, ok := n.Attr("width"); ok {
 		if x, ok := parseInt(v); ok && x > 0 && x < 1<<24 {
 			img.Width = int(x)
