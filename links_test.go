@@ -3,6 +3,7 @@ package gofasthtml
 import (
 	"bytes"
 	"context"
+	"fmt"
 	"strings"
 	"testing"
 
@@ -79,5 +80,47 @@ func TestImageHrefBudget(t *testing.T) {
 		if got := len(imageHrefs(doc)) == 0; got != c.cut {
 			t.Errorf("limit %d: cut %v, want %v", c.limit, got, c.cut)
 		}
+	}
+}
+
+// TestAreaLinks: the notes of an image map's area carry its address as a
+// link span over their whole text, with Options.Spans; an area with an
+// address and no text has no note.
+func TestAreaLinks(t *testing.T) {
+	src := `<img usemap=#m src=m.png alt=Map><map name=m>` +
+		`<area shape=rect coords=0,0,1,1 href=" /x " alt="Go to X" title="Section X">` +
+		`<area shape=rect coords=1,1,2,2 href="https://example.org/y" title="Y">` +
+		`<area shape=rect coords=2,2,3,3 href="/z">` +
+		`<area shape=rect coords=3,3,4,4 alt="No link">` +
+		`<area shape=rect coords=4,4,5,5 href="javascript:go()" alt="Run"></map>`
+	notes := func(doc *gofastcore.Document) []string {
+		var out []string
+		for _, b := range doc.AllBlocks() {
+			if b.Kind != gofastcore.KindNote {
+				continue
+			}
+			s := b.Attrs["attribute"] + ":" + b.Text
+			for _, sp := range b.Spans {
+				s += fmt.Sprintf("[%d,%d %s]", sp.Start, sp.End, sp.Href)
+			}
+			out = append(out, s)
+		}
+		return out
+	}
+	doc := extract(t, src, &gofastcore.Options{Spans: true})
+	want := "alt:Go to X[0,7 /x]|title:Section X[0,9 /x]|title:Y[0,1 https://example.org/y]|alt:No link|alt:Run[0,3 javascript:go()]"
+	if got := strings.Join(notes(doc), "|"); got != want {
+		t.Errorf("notes\n got %s\nwant %s", got, want)
+	}
+	active := false
+	for _, w := range doc.Warnings {
+		active = active || w.Code == gofastcore.WarnInputActiveContent
+	}
+	if !active {
+		t.Errorf("a javascript: area is not counted as active content: %+v", doc.Warnings)
+	}
+	doc = extract(t, src, nil)
+	if got := strings.Join(notes(doc), "|"); got != "alt:Go to X|title:Section X|title:Y|alt:No link|alt:Run" {
+		t.Errorf("without spans: %s", got)
 	}
 }

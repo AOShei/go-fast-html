@@ -2,6 +2,15 @@
 
 ## Unreleased
 
+- **Image map areas keep their address.** The notes of an `area` with an
+  `href` (its `alt`, and its `title` or `aria-label`) carry the address,
+  as written, as a link span over their whole text, with
+  `Options.Spans`; the address was not given. go-fast-odf gives the notes
+  of an image map's area the same link. An area with an address and no
+  text has no note, and its address is still not given. A `javascript:`
+  address on an area is now counted in `input.active_content`, as on a
+  link and as go-fast-odf counts an area's macro link. No file of the
+  corpus has an area with text: nothing there changes.
 - **`Image.Href`** (core v0.1.33): a picture inside a link (`<a href>`
   around an `img`, a `picture`'s `img`, an SVG `image`; in Markdown
   `[![alt](src)](href)`) has the link's address, as written, as a link

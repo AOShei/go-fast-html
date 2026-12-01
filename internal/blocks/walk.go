@@ -267,7 +267,15 @@ func (w *walker) element(n *dom.Node) {
 	case "bgsound", "source", "track":
 		w.srcRef(n, "src", RefMedia)
 		return
-	case "base", "basefont", "col", "colgroup", "param", "wbr", "area", "keygen":
+	case "area":
+		// Its address is a link, as an a element's is; its text is in
+		// attribute notes (attrNotes).
+		if href, _ := n.Attr("href"); isScriptURL(href) {
+			w.res.Active++
+		}
+		w.srcRef(n, "src", RefResource)
+		return
+	case "base", "basefont", "col", "colgroup", "param", "wbr", "keygen":
 		w.srcRef(n, "src", RefResource)
 		return
 	case "script":

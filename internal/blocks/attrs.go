@@ -34,7 +34,10 @@ func textAttr(attr, element string) bool {
 
 // attrNotes emits a note for each attribute of n whose text the page
 // keeps and does not draw (above), at n's place, with no display reason:
-// the page declares nothing about its display. A value that only repeats
+// the page declares nothing about its display. The notes of an image
+// map's area with an address have it as a link span over their whole
+// text, with Config.Spans; an area with an address and no text has no
+// note, and its address is not given. A value that only repeats
 // the element's own text, or an image's alt text, is left out, since that
 // text is extracted already. Elements that aria-labelledby or
 // aria-describedby point to are not resolved: they are read where they
@@ -42,6 +45,16 @@ func textAttr(attr, element string) bool {
 func (w *walker) attrNotes(n *dom.Node) {
 	if w.inHead {
 		return
+	}
+	// An image map's area links somewhere: its notes carry the address
+	// as a link span over their text, as a link over text does.
+	var link string
+	if n.NS == dom.HTML && n.Name == "area" {
+		if href, ok := n.Attr("href"); ok {
+			if href = strings.TrimSpace(href); href != "" && w.cfg.Spans {
+				link = cleanRef(href)
+			}
+		}
 	}
 	var seen []string
 	for _, a := range n.Attrs {
@@ -64,9 +77,13 @@ func (w *walker) attrNotes(n *dom.Node) {
 			}
 		}
 		w.res.Controls += ctl
-		w.later(gofastcore.Block{Kind: gofastcore.KindNote, Text: v,
+		b := gofastcore.Block{Kind: gofastcore.KindNote, Text: v,
 			Attrs: map[string]string{gofastcore.AttrNoteType: NoteAttribute, AttrAttribute: strings.Clone(a.Name)},
-			Loc:   w.loc(a.ValStart, a.ValEnd, w.anchorOf(n))})
+			Loc:   w.loc(a.ValStart, a.ValEnd, w.anchorOf(n))}
+		if link != "" {
+			b.Spans = []gofastcore.Span{{Start: 0, End: len(v), Href: link}}
+		}
+		w.later(b)
 	}
 }
 
