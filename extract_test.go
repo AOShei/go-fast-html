@@ -610,3 +610,26 @@ func TestOneWarningPerCode(t *testing.T) {
 		}
 	}
 }
+
+// TestDepthBound: elements nested past Extractor.MaxDepth give
+// limit.exceeded (error) with their number, as every fixed bound that
+// cuts does; the text is all there.
+func TestDepthBound(t *testing.T) {
+	src := strings.Repeat("<div>", 20) + "<p>deep <b>text</b></p>" + strings.Repeat("</div>", 20)
+	doc, err := (&Extractor{Format: "html", MaxDepth: 10}).Extract(context.Background(), strings.NewReader(src), int64(len(src)), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var got []string
+	for _, w := range doc.Parts[0].Warnings {
+		if w.Code == gofastcore.WarnLimitExceeded || w.Code == WarnNestingFlattened {
+			got = append(got, w.Code+"/"+w.Severity.String()+": "+w.Message)
+		}
+	}
+	if len(got) != 1 || !strings.HasPrefix(got[0], "limit.exceeded/error: elements are nested deeper than the limit (Extractor.MaxDepth, 10)") {
+		t.Errorf("warnings %q", got)
+	}
+	if text := doc.Parts[0].Blocks[0].Text; !strings.Contains(text, "deep") || !strings.Contains(text, "text") {
+		t.Errorf("text %q", text)
+	}
+}

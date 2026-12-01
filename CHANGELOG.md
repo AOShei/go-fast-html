@@ -2,6 +2,17 @@
 
 ## Unreleased
 
+- **The nesting bound raises `limit.exceeded`** (audit H2; core's
+  Bounded input: a fixed bound that cuts is `limit.exceeded`, severity
+  error, never a library's own code). Elements nested deeper than
+  `Extractor.MaxDepth` (default 512), or more than 4,096 open at once,
+  have their content read side by side below the bound; that gave
+  `html.nesting_flattened` (warning) with no number. It now gives
+  `limit.exceeded` naming the bound and counting the elements at it.
+  `html.nesting_flattened` is no longer raised: the new warning says all
+  it said and more, so it adds nothing; the constant `WarnNestingFlattened`
+  is deprecated. Over the corpus, 2 dev files (XML read as HTML) change
+  code and message; no held-out file reaches the bound.
 - **Core v0.2.0's rules for warnings.** `part.no_text` is info (nothing
   is missing from the output: the part has none), where it was a
   warning. A shared code is raised once on a part or on the document: a

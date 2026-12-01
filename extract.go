@@ -83,10 +83,12 @@ const (
 	// and it was ignored. An EPUB has one such warning for all its
 	// chapters, with their number and the labels.
 	WarnCharsetUnsupported = "html.charset_unsupported"
-	// WarnNestingFlattened: elements are nested deeper than the limit.
-	// Below it, elements were placed beside each other instead of inside
-	// each other; their text is all there, and the reasons it is hidden
-	// are kept, but the blocks there may be joined or split differently.
+	// WarnNestingFlattened was raised when elements were nested deeper
+	// than the limit.
+	//
+	// Deprecated: since v0.9.0 that bound raises gofastcore's
+	// limit.exceeded (severity error), which names what was flattened, as
+	// every fixed bound that cuts does; this code is no longer raised.
 	WarnNestingFlattened = "html.nesting_flattened"
 	// WarnMetadataTruncated was raised by v0.1.1 and earlier when a
 	// metadata value was cut or declarations were left out.
@@ -740,9 +742,11 @@ func (e *Extractor) page(ctx context.Context, src []byte, format string, pc page
 // the walk, the bounds of the tree builder reached, and whether elements
 // were nested deeper than the limit.
 type walked struct {
-	res     *blocks.Result
-	caps    dom.Caps
-	limited bool
+	res  *blocks.Result
+	caps dom.Caps
+	// flattened counts the elements at the depth limit, whose content
+	// was read side by side.
+	flattened int
 	// replaced counts the character references to no character read as
 	// U+FFFD, in the page and the Markdown it was made of; those in
 	// iframe srcdoc documents are in res.FrameReplaced.
@@ -770,7 +774,7 @@ func (e *Extractor) walk(ctx context.Context, page []byte, source func(int) int6
 	if err != nil {
 		return walked{}, err
 	}
-	return walked{res: res, caps: tree.Caps, limited: tree.Limited, replaced: tree.Replaced}, nil
+	return walked{res: res, caps: tree.Caps, flattened: tree.Flattened, replaced: tree.Replaced}, nil
 }
 
 // report adds to part, whose blocks are set, the warnings of what the
@@ -779,17 +783,16 @@ func (e *Extractor) walk(ctx context.Context, page []byte, source func(int) int6
 // the whole document goes to t.
 func (e *Extractor) report(part *gofastcore.Part, w walked, cut bool, pc pageConfig, t *tally) {
 	opts, res := pc.opts, w.res
-	if w.limited {
-		part.Warn(gofastcore.SeverityWarning, WarnNestingFlattened,
-			"elements are nested deeper than the limit; below it they were read side by side")
+	if n := w.flattened + res.FrameFlattened; n > 0 {
+		// A bound that cuts the structure: limit.exceeded (core's README,
+		// Bounded input), naming what was flattened.
+		part.Warn(gofastcore.SeverityError, gofastcore.WarnLimitExceeded,
+			fmt.Sprintf("elements are nested deeper than the limit (Extractor.MaxDepth, %d) or more than %d are open at once: the content of %s at the limit was placed beside it, not inside; the text is all there, with its display reasons, but not the nesting below the limit",
+				e.maxDepth(), dom.DefaultMaxStack, count(n, "element", "elements")))
 	}
 	if res.FrameDepth {
 		part.Warn(gofastcore.SeverityError, gofastcore.WarnLimitExceeded,
 			"an iframe srcdoc document is nested at the depth limit and was not read")
-	}
-	if res.FrameFlattened && !w.limited {
-		part.Warn(gofastcore.SeverityWarning, WarnNestingFlattened,
-			"elements are nested deeper than the limit; below it they were read side by side")
 	}
 	if res.FrameDecode && !cut {
 		cut = true
@@ -978,4 +981,13 @@ func releaseInput(b []byte) {
 	}
 	b = b[:cap(b)]
 	inputPools[c].Put(&b)
+}
+
+// maxDepth is the bound on element nesting: Extractor.MaxDepth, or
+// DefaultMaxDepth.
+func (e *Extractor) maxDepth() int {
+	if e.MaxDepth > 0 {
+		return e.MaxDepth
+	}
+	return DefaultMaxDepth
 }

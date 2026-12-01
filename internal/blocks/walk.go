@@ -77,10 +77,12 @@ type Result struct {
 	// style text, hidden form values. It goes to the stored part.
 	Stored []gofastcore.Block
 	// FrameDepth: an iframe srcdoc document was not read, being nested
-	// at the depth limit. FrameFlattened: one was nested deeper than the
-	// limit inside and was read side by side. FrameDecode: the decode
-	// budget ran out in a srcdoc document, which was cut there.
-	FrameDepth, FrameFlattened, FrameDecode bool
+	// at the depth limit. FrameFlattened counts the elements of srcdoc
+	// documents at the depth limit, whose content was read side by side.
+	// FrameDecode: the decode budget ran out in a srcdoc document, which
+	// was cut there.
+	FrameDepth, FrameDecode bool
+	FrameFlattened          int
 	// FrameCaps reports the bounds of the tree builder reached in iframe
 	// srcdoc documents.
 	FrameCaps dom.Caps
@@ -587,9 +589,7 @@ func (w *walker) srcdoc(n *dom.Node, doc string) {
 		w.stop = true
 		return
 	}
-	if tree.Limited {
-		w.res.FrameFlattened = true
-	}
+	w.res.FrameFlattened += tree.Flattened
 	w.res.FrameCaps.Add(tree.Caps)
 	w.res.FrameReplaced += tree.Replaced
 	outer := n
