@@ -163,8 +163,8 @@ func TestEncodingEPUBChapter(t *testing.T) {
 // are decoded by their labels, in a meta element and in Extractor.Charset.
 func TestDOSCodePages(t *testing.T) {
 	for _, c := range []struct{ label, src, want string }{
-		{"cp437", "caf\x82 \x9c \xe1", "café £ ß"},
-		{"IBM850", "caf\x82 \x9c \xd0", "café £ ð"},
+		{"cp437", "caf\x82 \x9c \xe1", "caf\u00e9 \u00a3 \u00df"},
+		{"IBM850", "caf\x82 \x9c \xd0", "caf\u00e9 \u00a3 \u00f0"},
 	} {
 		doc := extract(t, `<meta charset="`+c.label+`"><p>`+c.src+`</p>`, nil)
 		if got := doc.Parts[0].Blocks[0].Text; got != c.want {
