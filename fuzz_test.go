@@ -70,9 +70,9 @@ func FuzzExtract(f *testing.F) {
 // FuzzCSV reads arbitrary input as csv and tsv, with the delimiter
 // sniffed, given and declared, with quoting and without, under small
 // limits, and checks the
-// document against the contract: among others that every table is a
-// rectangle of at least one row and one column, and that a piece of a
-// split table has the columns of the piece before it.
+// document against the contract: among others that the sheet is one
+// table, a rectangle of at least one row and one column, with a location
+// for each row inside the input.
 //
 //	go test -run XXX -fuzz FuzzCSV -fuzztime 30s -fuzzminimizetime 0s
 func FuzzCSV(f *testing.F) {

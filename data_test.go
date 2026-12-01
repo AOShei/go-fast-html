@@ -311,7 +311,7 @@ func TestDataReview(t *testing.T) {
 		joined = append(joined, bl.Text)
 	}
 	if strings.Join(joined, "\n")+"\n" != b.String() {
-		t.Errorf("blank lines at a split lost: %d blocks", len(joined))
+		t.Errorf("blank lines in a long member lost: %d blocks", len(joined))
 	}
 	ws := "a\n" + strings.Repeat(" ", 300<<10) + "b\n"
 	doc = dataDoc(t, "i.json", ws, nil)
@@ -320,7 +320,7 @@ func TestDataReview(t *testing.T) {
 		joined = append(joined, bl.Text)
 	}
 	if strings.Join(joined, "\n")+"\n" != ws {
-		t.Errorf("white space at a split lost: %d blocks", len(joined))
+		t.Errorf("white space in a long text lost: %d blocks", len(joined))
 	}
 
 	// A document after a long one is not Continued.
@@ -332,7 +332,7 @@ func TestDataReview(t *testing.T) {
 	doc = dataDoc(t, "j.yaml", b.String(), nil)
 	last := doc.Parts[0].Blocks[len(doc.Parts[0].Blocks)-1]
 	if last.Text != "b: 2" || last.Continued || last.Attrs[AttrDocument] != "2" {
-		t.Errorf("document after a split: %q continued %v", last.Text, last.Continued)
+		t.Errorf("document after a long one: %q continued %v", last.Text, last.Continued)
 	}
 
 	// Lines not read: every line after the last block made.

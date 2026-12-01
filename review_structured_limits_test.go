@@ -8,10 +8,10 @@ import (
 )
 
 // TestReviewJSONDepthBoundNotSyntaxError: valid JSON nested deeper than
-// jsonscan's bound (512) is reported as Extra["json.syntax_error"]
-// ("nesting deeper than the bound") and read as lines, with no
-// limit.exceeded: a fixed bound of the library is a limit, and the file
-// is not in error.
+// jsonscan's bound (512) is one code block with limit.exceeded, not a
+// json.syntax_error: a fixed bound of the library is a limit, and the
+// file is not in error. (The review found it reported as a syntax error
+// with no limit.exceeded.)
 func TestReviewJSONDepthBoundNotSyntaxError(t *testing.T) {
 	src := strings.Repeat("[", 600) + strings.Repeat("]", 600)
 	doc := reviewExtract(t, "d.json", src, nil)
@@ -21,9 +21,9 @@ func TestReviewJSONDepthBoundNotSyntaxError(t *testing.T) {
 }
 
 // TestReviewDecodeCutNotSyntaxError: when the decode budget cuts a valid
-// JSON file, the structure reader sees an unclosed value and the file is
-// reported as not JSON (Extra["json.syntax_error"]) and read as lines.
-// data.go reads the cut text with jsonStructure without regard to cut.
+// JSON file, the structure reader sees an unclosed value; the file is one
+// code block and is not reported as not JSON (no json.syntax_error): the
+// cut says nothing about the file. (The review found it reported.)
 func TestReviewDecodeCutNotSyntaxError(t *testing.T) {
 	var b strings.Builder
 	b.WriteString("{\n")
