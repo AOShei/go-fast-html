@@ -109,7 +109,7 @@ func (e *Extractor) dataText(ctx context.Context, doc *gofastcore.Document, src 
 			part.Warn(gofastcore.SeverityInfo, gofastcore.WarnTextControlCharactersRemoved, controlsMessage(s.controls, "the text"))
 		}
 		if len(part.Blocks) == 0 && !cut && !s.spent {
-			part.Warn(gofastcore.SeverityWarning, gofastcore.WarnPartNoText, "no text")
+			part.Warn(gofastcore.SeverityInfo, gofastcore.WarnPartNoText, "no text")
 		}
 		part.Finish()
 		doc.Parts = append(doc.Parts, part)
@@ -198,7 +198,7 @@ func (e *Extractor) dataText(ctx context.Context, doc *gofastcore.Document, src 
 		part.Warn(gofastcore.SeverityInfo, gofastcore.WarnTextControlCharactersRemoved, controlsMessage(controls, "the text"))
 	}
 	if len(part.Blocks) == 0 && !cut && !spent {
-		part.Warn(gofastcore.SeverityWarning, gofastcore.WarnPartNoText, "no text")
+		part.Warn(gofastcore.SeverityInfo, gofastcore.WarnPartNoText, "no text")
 	}
 	part.Finish()
 	doc.Parts = append(doc.Parts, part)

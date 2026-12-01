@@ -415,7 +415,7 @@ func (e *Extractor) mhtml(ctx context.Context, doc *gofastcore.Document, src []b
 			}
 		} else {
 			shown[root] = false // listed with the rest
-			part.Warn(gofastcore.SeverityWarning, gofastcore.WarnPartNoText,
+			part.Warn(gofastcore.SeverityInfo, gofastcore.WarnPartNoText,
 				fmt.Sprintf("the file holds no HTML page; its first part is %s", blocksLabel(rp.mediatype[:min(len(rp.mediatype), 100)])))
 		}
 		part.Finish()
@@ -472,7 +472,7 @@ func (e *Extractor) mhtml(ctx context.Context, doc *gofastcore.Document, src []b
 			}
 		}
 	} else {
-		part.Warn(gofastcore.SeverityWarning, gofastcore.WarnPartNoText, "the file has no parts")
+		part.Warn(gofastcore.SeverityInfo, gofastcore.WarnPartNoText, "the file has no parts")
 		part.Finish()
 	}
 	if res != nil {

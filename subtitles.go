@@ -249,7 +249,7 @@ func (e *Extractor) subtitles(ctx context.Context, doc *gofastcore.Document, src
 			replacedMessage(c.replaced))
 	}
 	if len(part.Blocks) == 0 && !cut && !spent {
-		part.Warn(gofastcore.SeverityWarning, gofastcore.WarnPartNoText, "no text")
+		part.Warn(gofastcore.SeverityInfo, gofastcore.WarnPartNoText, "no text")
 	}
 	part.Finish()
 	doc.Parts = append(doc.Parts, part)

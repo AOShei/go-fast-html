@@ -575,3 +575,38 @@ func TestActiveContentMessage(t *testing.T) {
 		t.Errorf("got %q\nwant %q", got, want)
 	}
 }
+
+// TestOneWarningPerCode: a shared code is raised once on a part (core's
+// README, Warnings), its messages joined, at the highest severity;
+// part.no_text is info.
+func TestOneWarningPerCode(t *testing.T) {
+	// Bytes not valid UTF-8, and a character reference to no character.
+	doc := extractAs(t, "html", "<meta charset=utf-8><p>a\xff b &#0; c</p>", nil)
+	var got []string
+	for _, w := range doc.Parts[0].Warnings {
+		if w.Code == gofastcore.WarnTextUnmappedGlyphs {
+			got = append(got, w.Message)
+		}
+	}
+	if len(got) != 1 || !strings.Contains(got[0], "not valid UTF-8") || !strings.Contains(got[0], "character reference") {
+		t.Errorf("text.unmapped_glyphs: %q", got)
+	}
+	ws := []gofastcore.Warning{
+		{Code: "a", Severity: gofastcore.SeverityInfo, Message: "x"},
+		{Code: gofastcore.WarnLimitExceeded, Severity: gofastcore.SeverityError, Message: "l1"},
+		{Code: "a", Severity: gofastcore.SeverityWarning, Message: "y"},
+		{Code: gofastcore.WarnLimitExceeded, Severity: gofastcore.SeverityError, Message: "l2"},
+		{Code: "a", Severity: gofastcore.SeverityInfo, Message: "x"},
+	}
+	if out := fmt.Sprint(oneWarningPerCode(ws)); out != "[{a warning x; y} {limit.exceeded error l1} {limit.exceeded error l2}]" {
+		t.Errorf("merged: %s", out)
+	}
+	for _, src := range []string{"", "<p> </p>"} {
+		doc := extract(t, src, nil)
+		for _, w := range doc.Parts[0].Warnings {
+			if w.Code == gofastcore.WarnPartNoText && w.Severity != gofastcore.SeverityInfo {
+				t.Errorf("%q: part.no_text %v", src, w.Severity)
+			}
+		}
+	}
+}

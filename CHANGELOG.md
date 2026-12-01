@@ -2,6 +2,17 @@
 
 ## Unreleased
 
+- **Core v0.2.0's rules for warnings.** `part.no_text` is info (nothing
+  is missing from the output: the part has none), where it was a
+  warning. A shared code is raised once on a part or on the document: a
+  part that could have two (bytes not valid in the encoding and
+  character references to no character, both `text.unmapped_glyphs`; a
+  WebVTT file without its signature and with a block that is not a cue,
+  both `input.repaired`) now has one, its messages joined with "; " at
+  the higher severity; `limit.exceeded` stays one for each bound. Over
+  the corpus: `part.no_text` becomes info in 5 dev files (and 1
+  held-out); 8 dev WebVTT files (2 held-out) have their two
+  `input.repaired` joined in one; nothing else changes.
 - **One wording for the budgets and active content** (core v0.2.0's
   helpers). Every `limit.exceeded` of the text budget and of the decode
   budget is worded by `TextLimitMessage` and `DecodeLimitMessage`: "the

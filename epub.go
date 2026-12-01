@@ -413,7 +413,7 @@ func tocLimit(doc *gofastcore.Document, what string, err error) {
 
 func emptyChapter() gofastcore.Part {
 	p := gofastcore.Part{Kind: gofastcore.PartChapter, Number: 1}
-	p.Warn(gofastcore.SeverityWarning, gofastcore.WarnPartNoText, "the publication has no chapters")
+	p.Warn(gofastcore.SeverityInfo, gofastcore.WarnPartNoText, "the publication has no chapters")
 	p.Finish()
 	return p
 }

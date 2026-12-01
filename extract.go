@@ -321,6 +321,47 @@ func (e *Extractor) ExtractFile(ctx context.Context, path string, opts *gofastco
 // read is a document of its format: tag soup is recovered from the way
 // browsers recover from it.
 func (e *Extractor) Extract(ctx context.Context, r io.ReaderAt, size int64, opts *gofastcore.Options) (*gofastcore.Document, error) {
+	doc, err := e.extract(ctx, r, size, opts)
+	if doc != nil {
+		// A shared code is raised once on a part or on the document (core's
+		// README, Warnings).
+		doc.Warnings = oneWarningPerCode(doc.Warnings)
+		for i := range doc.Parts {
+			doc.Parts[i].Warnings = oneWarningPerCode(doc.Parts[i].Warnings)
+		}
+	}
+	return doc, err
+}
+
+// oneWarningPerCode makes the warnings with one code, but for
+// limit.exceeded (one for each bound reached) and warnings.omitted, one
+// warning where the first was: its messages joined with "; ", each said
+// once, at the highest of their severities.
+func oneWarningPerCode(ws []gofastcore.Warning) []gofastcore.Warning {
+	out := ws[:0]
+	for _, w := range ws {
+		j := -1
+		if w.Code != gofastcore.WarnLimitExceeded && w.Code != gofastcore.WarnWarningsOmitted {
+			for k := range out {
+				if out[k].Code == w.Code {
+					j = k
+					break
+				}
+			}
+		}
+		if j < 0 {
+			out = append(out, w)
+			continue
+		}
+		if !strings.Contains("; "+out[j].Message+"; ", "; "+w.Message+"; ") {
+			out[j].Message += "; " + w.Message
+		}
+		out[j].Severity = max(out[j].Severity, w.Severity)
+	}
+	return out
+}
+
+func (e *Extractor) extract(ctx context.Context, r io.ReaderAt, size int64, opts *gofastcore.Options) (*gofastcore.Document, error) {
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
@@ -633,7 +674,7 @@ func (e *Extractor) page(ctx context.Context, src []byte, format string, pc page
 		}
 		cut = cut || spent
 		if len(part.Blocks) == 0 && !cut {
-			part.Warn(gofastcore.SeverityWarning, gofastcore.WarnPartNoText, "no text")
+			part.Warn(gofastcore.SeverityInfo, gofastcore.WarnPartNoText, "no text")
 		}
 		part.Finish()
 		return nil, nil
@@ -814,7 +855,7 @@ func (e *Extractor) report(part *gofastcore.Part, w walked, cut bool, pc pageCon
 		case res.Images > 0:
 			part.Warn(gofastcore.SeverityWarning, gofastcore.WarnPartImageOnly, fmt.Sprintf("%d images, no text", res.Images))
 		default:
-			part.Warn(gofastcore.SeverityWarning, gofastcore.WarnPartNoText, "no text and no images")
+			part.Warn(gofastcore.SeverityInfo, gofastcore.WarnPartNoText, "no text and no images")
 		}
 	}
 	part.Finish()

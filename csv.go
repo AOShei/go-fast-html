@@ -121,7 +121,7 @@ func (e *Extractor) csv(ctx context.Context, doc *gofastcore.Document, src []byt
 			textCutMessage(part.Kind)+" ("+count(res.rowsLeft, "row", "rows")+" not read)")
 	}
 	if len(part.Blocks) == 0 && !cut && !res.budget {
-		part.Warn(gofastcore.SeverityWarning, gofastcore.WarnPartNoText, "no text")
+		part.Warn(gofastcore.SeverityInfo, gofastcore.WarnPartNoText, "no text")
 	}
 	part.Finish()
 	doc.Parts = append(doc.Parts, part)
