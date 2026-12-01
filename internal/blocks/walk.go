@@ -143,7 +143,8 @@ type walker struct {
 	// to count each once.
 	longIDs map[*dom.Node]bool
 	// link is the address of the a element the walk is inside, as a link
-	// span over its text has it: an image there links to it.
+	// span over its text has it: an image there links to it, with or
+	// without spans.
 	link string
 }
 
