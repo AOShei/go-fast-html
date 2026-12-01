@@ -188,7 +188,7 @@ func TestStructJSONNotJSON(t *testing.T) {
 	if got := doc.Metadata.Extra[ExtraJSONSyntaxError]; got != `line 2, column 6: '2' where ':' is expected after a key` {
 		t.Errorf("syntax error: %q", got)
 	}
-	// Nesting past the bound is read as lines, a limit and not an error.
+	// Nesting past the bound is one block, a limit and not an error.
 	deep := strings.Repeat("[", 600) + strings.Repeat("]", 600)
 	doc = dataDoc(t, "d.json", deep, nil)
 	if doc.Metadata.Extra[ExtraJSONSyntaxError] != "" || len(doc.Parts[0].Blocks) != 1 ||
@@ -215,7 +215,7 @@ func TestStructYAML(t *testing.T) {
 		code("list:\n  - a\n  - b", "list", ""),
 		code("long:\n  first: "+x+"\n  # about second\n  second: 2", "long", ""),
 		code("'odd key': [3]", `["odd key"]`, ""))
-	// A split sequence of mappings of scalars: a table, quoted values in
+	// A sequence of mappings of scalars: a table, quoted values in
 	// their quotes, an alias as written.
 	var b strings.Builder
 	b.WriteString("people:\n")
@@ -267,7 +267,7 @@ func TestStructYAMLDocuments(t *testing.T) {
 	// A key that is a collection is written as its text.
 	x = strings.Repeat("z", 1024)
 	checkStruct(t, "k.yaml", "? [a, b]\n: 1\nc: "+x+"\n", code("? [a, b]\n: 1", `["[a, b]"]`, ""), code("c: "+x, "c", ""))
-	// Text that is not YAML is read as lines.
+	// Text that is not YAML is one block.
 	doc = checkStruct(t, "n.yaml", "a: [1\nb: 2\n", code("a: [1\nb: 2", "", ""))
 	if doc.Metadata.Extra[ExtraYAMLSyntaxError] == "" {
 		t.Error("no syntax error")

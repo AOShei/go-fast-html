@@ -206,7 +206,7 @@ func (c *corpusTally) structured(t *testing.T, set, dir, name, path string, doc 
 		}
 	}
 	if doc.Metadata.Extra["json.syntax_error"] != "" || doc.Metadata.Extra["yaml.syntax_error"] != "" {
-		c.add(c.kinds, "read as lines")
+		c.add(c.kinds, "one block, not parsed")
 	}
 	end := int64(0)
 	for i, b := range doc.Parts[0].Blocks {

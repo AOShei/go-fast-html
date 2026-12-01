@@ -33,6 +33,11 @@ type rawRegion struct {
 // jsonPlan is what a first reading of a JSON file found.
 type jsonPlan struct {
 	values  int // top-level values read in full
+	members int // values one level down: the members of a top-level container
+	// records counts the objects of scalars in runs of two or more among
+	// the values (records[0]) and among the members (records[1]): a run
+	// is a table, not a block each.
+	records [2]int
 	regions []rawRegion
 	err     *jsonscan.Error // the first error
 }
@@ -44,10 +49,27 @@ type jsonPlan struct {
 // With oneLine (a file named as JSON Lines) a value must be on one line:
 // a value whose error is past the end of the line it began on makes that
 // line the region not read as JSON, and reading goes on at the next.
-func planJSON(ctx context.Context, src []byte, lines, oneLine bool) (jsonPlan, error) {
-	var pl jsonPlan
+func planJSON(ctx context.Context, src []byte, lines, oneLine bool) (pl jsonPlan, err error) {
 	sc := jsonscan.New(src)
 	valueStart := -1
+	// flat[d]: the object at depth d (0 or 1) being read holds only
+	// scalars so far; run[d], how many such objects in a row end there.
+	var flat [2]bool
+	var run [2]int
+	endValue := func(d int, record bool) {
+		if record {
+			run[d]++
+			return
+		}
+		if run[d] >= 2 {
+			pl.records[d] += run[d]
+		}
+		run[d] = 0
+	}
+	defer func() { // the runs at the end
+		endValue(0, false)
+		endValue(1, false)
+	}()
 	for n := 0; ; n++ {
 		if n&4095 == 0 {
 			if err := ctx.Err(); err != nil {
@@ -83,6 +105,36 @@ func planJSON(ctx context.Context, src []byte, lines, oneLine bool) (jsonPlan, e
 		}
 		if !ok {
 			return pl, nil
+		}
+		if d := tok.Depth; d <= 2 {
+			switch tok.Kind {
+			case jsonscan.ObjectStart, jsonscan.ArrayStart:
+				if d > 0 {
+					flat[d-1] = false
+				}
+				if d < 2 {
+					flat[d] = tok.Kind == jsonscan.ObjectStart
+				}
+			case jsonscan.ObjectEnd, jsonscan.ArrayEnd:
+				if d < 2 {
+					endValue(d, tok.Kind == jsonscan.ObjectEnd && flat[d])
+				}
+				if d == 0 {
+					endValue(1, false) // the top-level container's members end
+				}
+			case jsonscan.Key:
+			default:
+				if d < 2 {
+					endValue(d, false)
+				}
+			}
+			if d == 1 {
+				switch tok.Kind {
+				case jsonscan.Key, jsonscan.ObjectEnd, jsonscan.ArrayEnd:
+				default:
+					pl.members++
+				}
+			}
 		}
 		if tok.Depth == 0 {
 			switch tok.Kind {
@@ -152,8 +204,16 @@ func (e *Extractor) jsonStructure(ctx context.Context, src []byte, m *charset.Ma
 		}
 		return string(raw)
 	}
+	// About a block for each member of the top level (each value of
+	// JSON Lines): room made once, no more than the text budget can hold.
+	if lines {
+		reserveBlocks(part, text, pl.values-pl.records[0]+len(pl.regions)+1)
+	} else {
+		reserveBlocks(part, text, pl.members-pl.records[1]+1)
+	}
 	if lines {
 		s.openVirtual()
+		s.rowHint = pl.values
 	}
 	sc := jsonscan.New(src)
 	var (

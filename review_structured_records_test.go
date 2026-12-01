@@ -18,8 +18,8 @@ func TestReviewStructDuplicateKeyRecord(t *testing.T) {
 }
 
 // TestReviewStructTableDropsCommentAbove: the comments above a value (and
-// the key line of a split container) that becomes a table are put in the
-// table's Loc but in no text: a table has none. structure.go becomeSplit
+// the key line of a container cut around a run) that becomes a table were
+// put in the table's Loc but in no text: a table has none. structure.go becomeSplit
 // sets s.head, and table() consumes it with headed() for Loc only. Seen in
 // the dev corpus: an Ansible tasks file's opening comment, the
 // "sandwiches": [ key line of corpora-data files.
@@ -46,10 +46,11 @@ func TestReviewStructCommentBetweenRows(t *testing.T) {
 	}
 }
 
-// TestReviewStructCommentAfterLastMember: in a split container that is
-// not the top-level value, a comment after its last member (before its
-// closing bracket) is in no block: extendStart of the next member stops
-// at the "]," line, and trailing() only looks after the last block.
+// TestReviewStructCommentAfterLastMember: a comment after the last member
+// of a container below the top level (before its closing bracket) must be
+// in a block. The review found it in none when containers were cut by
+// size: extendStart of the next member stopped at the "]," line, and
+// trailing() only looked after the last block.
 func TestReviewStructCommentAfterLastMember(t *testing.T) {
 	src := "{\n  \"a\": [\n    \"" + big(1024) + "\",\n    1\n    // the end of a\n  ],\n  \"b\": 1\n}\n"
 	doc := reviewExtract(t, "e.json", src, nil)

@@ -8,7 +8,7 @@ import (
 )
 
 // Random JSON, JSON Lines and YAML with comments everywhere they may
-// be, values long enough to be split, and runs of records: every comment
+// be, long values, and runs of records: every comment
 // is in a block.
 
 // cgen writes random JSON: comments (C1, C2, ...) in every gap.

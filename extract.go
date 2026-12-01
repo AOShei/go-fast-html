@@ -97,14 +97,17 @@ const (
 	WarnMetadataTruncated = "html.metadata_truncated"
 )
 
-// Extractor extracts HTML, Markdown, plain text, EPUB, comma- and
-// tab-separated values, Jupyter notebooks, JSON and YAML, and web
-// pages saved as one file (MHTML). The
+// Extractor extracts HTML and XHTML, Markdown, plain text, EPUB, comma-
+// and tab-separated values, Jupyter notebooks, JSON and YAML, web pages
+// saved as one file (MHTML) and subtitles (SubRip, WebVTT). The
 // zero value is ready to use and safe for concurrent use.
 type Extractor struct {
-	// Format is the format to read the input as: "html", "md", "txt",
-	// "epub", "csv", "tsv", "ipynb", "json", "yaml", "mht", "srt" (SubRip)
-	// or "vtt" (WebVTT). Empty means to decide it with Detect.
+	// Format is the format to read the input as: "html", "xhtml" (HTML
+	// written as XML, application/xhtml+xml: a self-closing tag such as
+	// <script/> or <title/> closes the element, as in an EPUB's chapters),
+	// "md", "txt", "epub", "csv", "tsv", "ipynb", "json", "yaml", "mht",
+	// "srt" (SubRip) or "vtt" (WebVTT). Empty means to decide it with
+	// Detect.
 	Format string
 	// MaxDepth bounds how deeply elements nest in the tree that is read.
 	// Zero means DefaultMaxDepth.
@@ -145,20 +148,20 @@ type Extractor struct {
 
 var _ gofastcore.Extractor = (*Extractor)(nil)
 
-var mimeTypes = map[string]string{"html": "text/html", "md": "text/markdown", "txt": "text/plain", "epub": "application/epub+zip",
+var mimeTypes = map[string]string{"html": "text/html", "xhtml": "application/xhtml+xml", "md": "text/markdown", "txt": "text/plain", "epub": "application/epub+zip",
 	"csv": "text/csv", "tsv": "text/tab-separated-values", "ipynb": "application/x-ipynb+json",
 	"json": "application/json", "yaml": "application/yaml", "mht": "multipart/related",
 	"srt": "application/x-subrip", "vtt": "text/vtt"}
 
 // Formats lists the formats this library extracts.
 func (e *Extractor) Formats() []string {
-	return []string{"html", "md", "txt", "epub", "csv", "tsv", "ipynb", "json", "yaml", "mht",
+	return []string{"html", "xhtml", "md", "txt", "epub", "csv", "tsv", "ipynb", "json", "yaml", "mht",
 		"srt", "vtt"}
 }
 
 // Detect decides the format of an input from its name, and failing that
-// from its content: a name ending in .html, .htm, .xhtml or .shtml is
-// HTML; .md, .markdown, .mdown, .mkd, .mkdn, .mdwn, .mdc (Cursor's
+// from its content: a name ending in .html, .htm or .shtml is HTML;
+// .xhtml XHTML; .md, .markdown, .mdown, .mkd, .mkdn, .mdwn, .mdc (Cursor's
 // rules), .qmd (Quarto) or .rmd (R Markdown) Markdown; .txt or
 // .text plain text; .epub EPUB; .csv comma-separated values; .tsv or
 // .tab tab-separated values; .ipynb a Jupyter notebook; .json, .jsonl,
@@ -183,8 +186,10 @@ func Detect(name string, src []byte) string {
 		return "csv"
 	case ".tsv", ".tab":
 		return "tsv"
-	case ".html", ".htm", ".xhtml", ".shtml":
+	case ".html", ".htm", ".shtml":
 		return "html"
+	case ".xhtml":
+		return "xhtml"
 	case ".md", ".markdown", ".mdown", ".mkd", ".mkdn", ".mdwn", ".mdc", ".qmd", ".rmd":
 		return "md"
 	case ".txt", ".text":
@@ -342,7 +347,7 @@ func (e *Extractor) Extract(ctx context.Context, r io.ReaderAt, size int64, opts
 		format = Detect(opts.Name, src)
 	}
 	switch format {
-	case "html", "md", "txt", "csv", "tsv", "json", "yaml", "ipynb", "srt", "vtt":
+	case "html", "xhtml", "md", "txt", "csv", "tsv", "json", "yaml", "ipynb", "srt", "vtt":
 		// What these keep of the input is copied (TestInputReused), so
 		// its buffer goes to the next input. An EPUB's is not reused.
 		defer releaseInput(src)
@@ -386,7 +391,13 @@ func (e *Extractor) Extract(ctx context.Context, r io.ReaderAt, size int64, opts
 	part := gofastcore.Part{Kind: gofastcore.PartBody, Number: 1}
 	t := &tally{}
 	var fm frontMatter
-	res, err := e.page(ctx, src, format, pageConfig{opts: opts, text: text, decode: decode, charset: e.Charset, frontMatter: &fm}, &part, t)
+	pc := pageConfig{opts: opts, text: text, decode: decode, charset: e.Charset, frontMatter: &fm}
+	if format == "xhtml" {
+		// Read as HTML is, but for its self-closing tags, as an EPUB's
+		// chapters and MHTML's XHTML parts are.
+		format, pc.xhtml = "html", true
+	}
+	res, err := e.page(ctx, src, format, pc, &part, t)
 	if err != nil {
 		return nil, err
 	}
@@ -556,7 +567,8 @@ type pageConfig struct {
 	opts   *gofastcore.Options
 	text   *gofastcore.TextBudget
 	decode *gofastcore.DecodeBudget
-	// xhtml reads self-closing tags as XML does (EPUB content).
+	// xhtml reads self-closing tags as XML does (EPUB content, MHTML's
+	// XHTML parts, the xhtml format).
 	xhtml bool
 	// image resolves an image address, as for EPUB, where images are in
 	// the archive.

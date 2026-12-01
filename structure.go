@@ -141,9 +141,13 @@ type dFrame struct {
 	split   bool
 	kids    []dUnit // the members closed while it is not split
 	runSeen bool    // kids hold a run of records
-	n       int     // members so far
-	flat    bool    // an object whose members so far are all scalars
-	cells   []dCell
+	// slabMark and slabLen are the chunk of the slab of cells and its
+	// length when the frame was opened.
+	slabMark *dCell
+	slabLen  int
+	n        int  // members so far
+	flat     bool // an object whose members so far are all scalars
+	cells    []dCell
 	// the start and end of the last member taken while split
 	lastStart, last int
 	path            string
@@ -162,7 +166,7 @@ type dFrame struct {
 // dRun is a run of records in a split array, the table being made: one
 // table however many rows (go-fast does not split by size).
 type dRun struct {
-	rows  []dUnit  // the records, their cells taken out into vals
+	rows  []dRow   // the records: where each is; their cells are in vals
 	vals  [][]dVal // each row's values, by column
 	cols  []string
 	colOf map[string]int
@@ -174,6 +178,15 @@ type dRun struct {
 	cost     int
 	controls int
 }
+
+// dRow is a record of a run: all a table needs of it besides its values.
+// Records are items of an array, so the index is their path's step.
+type dRow struct {
+	start, end, index int
+}
+
+// unit is the member r is.
+func (r dRow) unit() dUnit { return dUnit{start: r.start, end: r.end, index: r.index} }
 
 // dVal is a record's value as a table cell, in column col.
 type dVal struct {
@@ -189,6 +202,7 @@ type dSplitter struct {
 	format   string
 	comment  func(line []byte) bool // a line that is only a comment
 	keyText  func(keyRef) string
+	cols     []int // the columns of a record's cells, from fits for addRow
 	cellText func(dCell) string
 	text     *gofastcore.TextBudget
 	part     *gofastcore.Part
@@ -210,6 +224,12 @@ type dSplitter struct {
 	// last block begins (its key, the comments above it): the next block
 	// begins there, so that no line of the file is left out. -1 if none.
 	head int
+	// cellSlab holds the cells of records kept among a container's
+	// members until it is known whether they are in a run.
+	cellSlab []dCell
+	// rowHint is the number of values of JSON Lines, room for the rows
+	// of a run among them; 0 once used, or for other input.
+	rowHint int
 	// headAnchor is the path of the first member in the text from head,
 	// when members of a container cut around a run come before it: the
 	// block that begins at head has it, and its own as path_end.
@@ -237,6 +257,7 @@ func (s *dSplitter) event(ev dEvent) bool {
 		}
 		f := s.newFrame()
 		f.obj, f.unit, f.flat = ev.obj, u, ev.obj && !ev.props
+		f.slabMark, f.slabLen = s.slabID(), len(s.cellSlab)
 		s.stack = append(s.stack, f)
 		if p == nil {
 			// The top-level value: a block for each of its members.
@@ -297,11 +318,23 @@ func (s *dSplitter) event(ev dEvent) bool {
 		}
 		s.stack = s.stack[:len(s.stack)-1]
 		s.firstUnsplit = min(s.firstUnsplit, len(s.stack))
+		if f.slabMark != nil && f.slabMark == s.slabID() {
+			// The cells kept for records inside f are not used once f is
+			// closed: the slab is used again from where it was.
+			clear(s.cellSlab[f.slabLen:])
+			s.cellSlab = s.cellSlab[:f.slabLen]
+		}
 		if p != nil && !f.split {
 			u := f.unit
 			if f.obj && f.flat && f.n > 0 && f.n <= MaxCSVColumns && !p.obj && s.distinctKeys(f.cells) {
 				u.record = true
-				u.cells = append([]dCell(nil), f.cells...)
+				if p.split {
+					// Taken now, into a row or not at all, before f is
+					// released: no copy is needed.
+					u.cells = f.cells[:len(f.cells):len(f.cells)]
+				} else {
+					u.cells = s.keepCells(f.cells)
+				}
 			}
 			s.add(p, u)
 		}
@@ -352,11 +385,9 @@ func (s *dSplitter) release(f *dFrame) {
 // key twice is not a record, as a row would show one of its values only.
 func (s *dSplitter) distinctKeys(cells []dCell) bool {
 	if len(cells) <= 16 {
-		var keys [16]string
 		for i := range cells {
-			keys[i] = s.keyText(cells[i].key)
 			for j := range i {
-				if keys[i] == keys[j] {
+				if s.keyEq(cells[i].key, cells[j].key) {
 					return false
 				}
 			}
@@ -374,6 +405,67 @@ func (s *dSplitter) distinctKeys(cells []dCell) bool {
 	return true
 }
 
+// keyRaw returns a JSON key's bytes between its quotes when they are its
+// text (no escape in them), so that it is compared and looked up without
+// being decoded into a string; nil otherwise (a key with escapes, a YAML
+// key, which has its text already).
+func (s *dSplitter) keyRaw(k keyRef) []byte {
+	if k.set || k.end-k.start < 2 {
+		return nil
+	}
+	raw := s.src[k.start:k.end]
+	if raw[0] != '"' || raw[len(raw)-1] != '"' || bytes.IndexByte(raw, '\\') >= 0 {
+		return nil
+	}
+	return raw[1 : len(raw)-1]
+}
+
+// keyEq reports whether two keys have the same text.
+func (s *dSplitter) keyEq(a, b keyRef) bool {
+	if ra, rb := s.keyRaw(a), s.keyRaw(b); ra != nil && rb != nil {
+		return bytes.Equal(ra, rb)
+	}
+	if a.set && b.set {
+		return a.s == b.s
+	}
+	return s.keyText(a) == s.keyText(b)
+}
+
+// column returns the column of key k in colOf, if it has one; a key that
+// is its bytes is looked up without a string made of it.
+func (s *dSplitter) column(colOf map[string]int, k keyRef) (int, bool) {
+	if raw := s.keyRaw(k); raw != nil {
+		col, ok := colOf[string(raw)]
+		return col, ok
+	}
+	if k.set {
+		col, ok := colOf[k.s]
+		return col, ok
+	}
+	col, ok := colOf[s.keyText(k)]
+	return col, ok
+}
+
+// reserveBlocks makes room for n blocks in part, once: no more than the
+// text budget can hold, each block taking BlockCost.
+func reserveBlocks(part *gofastcore.Part, text *gofastcore.TextBudget, n int) {
+	n = int(min(int64(n), max(text.Left(), 0)/gofastcore.BlockCost))
+	if n > cap(part.Blocks)-len(part.Blocks) {
+		part.Blocks = append(make([]gofastcore.Block, 0, len(part.Blocks)+n), part.Blocks...)
+	}
+}
+
+// runRows counts the members of kids that are in a run of records.
+func runRows(kids []dUnit) int {
+	n := 0
+	for i := range kids {
+		if kids[i].inRun {
+			n++
+		}
+	}
+	return n
+}
+
 // pairRun reports whether the records a and b, one after the other in
 // an array, begin a run: no comment between them, and no more than
 // MaxCSVColumns keys in all. It does not depend on size.
@@ -386,9 +478,9 @@ func (s *dSplitter) pairRun(a, b *dUnit) bool {
 		return true
 	}
 	for _, c := range b.cells {
-		k, found := s.keyText(c.key), false
+		found := false
 		for _, d := range a.cells {
-			if s.keyText(d.key) == k {
+			if s.keyEq(c.key, d.key) {
 				found = true
 				break
 			}
@@ -445,6 +537,10 @@ func (s *dSplitter) becomeSplit(f, p *dFrame) {
 	}
 	kids := f.kids
 	f.kids = nil
+	if n := runRows(kids); n > cap(f.run.rows) {
+		// The records of the runs among them, known now: room made once.
+		f.run.rows, f.run.vals = make([]dRow, 0, n), make([][]dVal, 0, n)
+	}
 	for _, u := range kids {
 		if u.merged {
 			// Members that were kept as one: the first, then the last,
@@ -455,6 +551,10 @@ func (s *dSplitter) becomeSplit(f, p *dFrame) {
 		}
 		s.add(f, u)
 	}
+	// The array is kept for the frame's next use (frames are reused):
+	// emptied, so that it holds nothing the next member does not.
+	clear(kids)
+	f.kids = kids[:0]
 }
 
 // add takes the closed member u of p.
@@ -497,17 +597,45 @@ func (s *dSplitter) add(p *dFrame, u dUnit) {
 		return
 	}
 	s.flushRun(p)
+	u.cells = nil // a member like any other: its cells are not used
 	s.addGroup(p, u)
+}
+
+// slabID identifies the chunk the slab of cells is in, nil before the first.
+func (s *dSplitter) slabID() *dCell {
+	if cap(s.cellSlab) == 0 {
+		return nil
+	}
+	return &s.cellSlab[:1][0]
+}
+
+// keepCells copies cells into the slab of cells kept, which is made a
+// chunk at a time rather than a record at a time.
+func (s *dSplitter) keepCells(cells []dCell) []dCell {
+	if len(cells) > cap(s.cellSlab)-len(s.cellSlab) {
+		// Chunks double from 64 cells to 4,096: a small file makes
+		// small ones.
+		s.cellSlab = make([]dCell, 0, max(len(cells), min(max(2*cap(s.cellSlab), 64), 4096)))
+	}
+	n := len(s.cellSlab)
+	s.cellSlab = append(s.cellSlab, cells...)
+	return s.cellSlab[n:len(s.cellSlab):len(s.cellSlab)]
 }
 
 // fits reports whether the record u can join p's run without taking it
 // past MaxCSVColumns columns.
+// The column of each of u's cells, -1 for a new one, is left in s.cols
+// for addRow.
 func (s *dSplitter) fits(p *dFrame, u dUnit) bool {
 	n := len(p.run.cols)
+	s.cols = s.cols[:0]
 	for _, c := range u.cells {
-		if _, ok := p.run.colOf[s.keyText(c.key)]; !ok {
+		col, ok := s.column(p.run.colOf, c.key)
+		if !ok {
+			col = -1
 			n++
 		}
+		s.cols = append(s.cols, col)
 	}
 	return n <= MaxCSVColumns
 }
@@ -636,12 +764,22 @@ func (s *dSplitter) gapComment(start int) int {
 // commentIn returns the offset of the first comment between from and to,
 // text that is no value, or -1.
 func (s *dSplitter) commentIn(from, to int) int {
-	for i := from; i < to; i++ {
-		switch c := s.src[i]; {
-		case s.format == "json" && c == '/' && i+1 < to && (s.src[i+1] == '/' || s.src[i+1] == '*'):
-			return i
-		case s.format == "yaml" && c == '#' && (i == 0 || s.src[i-1] == ' ' || s.src[i-1] == '\t' || s.src[i-1] == '\n' || s.src[i-1] == '\r'):
-			return i
+	src := s.src
+	switch s.format {
+	case "json":
+		// "//" or "/*". The text between two tokens is short: a loop over
+		// it costs less than a call to look for the byte.
+		for i := from; i+1 < to; i++ {
+			if src[i] == '/' && (src[i+1] == '/' || src[i+1] == '*') {
+				return i
+			}
+		}
+	case "yaml":
+		// "#" at the start or after white space.
+		for i := from; i < to; i++ {
+			if src[i] == '#' && (i == 0 || src[i-1] == ' ' || src[i-1] == '\t' || src[i-1] == '\n' || src[i-1] == '\r') {
+				return i
+			}
 		}
 	}
 	return -1
@@ -687,10 +825,12 @@ func (s *dSplitter) addRow(p *dFrame, u dUnit) {
 	}
 	vals := make([]dVal, 0, len(u.cells))
 	size := 0
-	for _, c := range u.cells {
-		k := s.keyText(c.key)
-		col, ok := r.colOf[k]
-		if !ok {
+	for i, c := range u.cells {
+		// The column fits found for the cell: a key new then is new
+		// still, as a record has no key twice.
+		col := s.cols[i]
+		if col < 0 {
+			k := s.keyText(c.key)
 			// A new column: a header cell, and a cell in each row so far.
 			col = len(r.cols)
 			r.colOf[k] = col
@@ -702,7 +842,14 @@ func (s *dSplitter) addRow(p *dFrame, u dUnit) {
 		size += len(v)
 	}
 	u.cells = nil
-	r.rows = append(r.rows, u)
+	if len(r.rows) == 1024 && s.rowHint > cap(r.rows) && p == s.stack[0] {
+		// A long run of JSON Lines: room for all the values, counted
+		// before, made once rather than grown.
+		r.rows = append(make([]dRow, 0, s.rowHint), r.rows...)
+		r.vals = append(make([][]dVal, 0, s.rowHint), r.vals...)
+		s.rowHint = 0
+	}
+	r.rows = append(r.rows, dRow{u.start, u.end, u.index})
 	r.vals = append(r.vals, vals)
 	r.cost += gofastcore.CellCost*len(r.cols) + size
 	r.end = u.end
@@ -807,7 +954,7 @@ func (s *dSplitter) flushRun(p *dFrame) {
 	r := &p.run
 	switch {
 	case len(r.rows) == 1:
-		u := r.rows[0]
+		u := r.rows[0].unit()
 		s.resetRun(r)
 		s.addGroup(p, u)
 		return
@@ -864,6 +1011,7 @@ func (s *dSplitter) table(p *dFrame) {
 	end := r.rows[len(r.rows)-1].end
 	s.controls += r.controls // counted for every row: a row cut off by the budget, too, as before
 	for i, u := range r.rows {
+		u := u.unit()
 		row := make([]string, width)
 		size := 0
 		for _, c := range r.vals[i] {
@@ -883,9 +1031,9 @@ func (s *dSplitter) table(p *dFrame) {
 		off := s.m.Source(start)
 		b := gofastcore.Block{Kind: gofastcore.KindTable, Table: t,
 			Attrs: map[string]string{},
-			Loc:   gofastcore.Location{Offset: off, Length: s.m.Source(end) - off, Anchor: s.path(p, r.rows[0])}}
+			Loc:   gofastcore.Location{Offset: off, Length: s.m.Source(end) - off, Anchor: s.path(p, r.rows[0].unit())}}
 		if len(t.Rows) > 2 {
-			b.Attrs[AttrPathEnd] = s.path(p, r.rows[len(t.Rows)-2])
+			b.Attrs[AttrPathEnd] = s.path(p, r.rows[len(t.Rows)-2].unit())
 		}
 		if s.doc != "" {
 			b.Attrs[AttrDocument] = s.doc

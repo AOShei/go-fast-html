@@ -60,4 +60,4 @@ python -I bench/score_text.py $DATA/reference $DATA/results/*-1 $DATA/results/go
 python -I bench/report.py $DATA > bench/comparison.md
 ```
 
-`run.log` here is the log of the run in `comparison.md`. `measure.py` waits before each run until the machine is quiet, and repeats a run during which other processes used more than a little CPU (`others_cpu_s` and `attempts` in each `measure.json`), so that a shared machine does not bias the times. `bench/gohtml` and `bench/rshtml` are modules of their own, so they are not part of the library's build.
+The run's log (`$DATA/run.log`) is not kept in the repository. `measure.py` waits before each run until the machine is quiet, and repeats a run during which other processes used more than a little CPU (`others_cpu_s` and `attempts` in each `measure.json`), so that a shared machine does not bias the times. `bench/gohtml` and `bench/rshtml` are modules of their own, so they are not part of the library's build.

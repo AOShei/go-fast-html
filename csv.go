@@ -254,9 +254,13 @@ func readCSV(ctx context.Context, text []byte, source func(int) int64, delim run
 		res.budget, res.rowsLeft = true, rows
 		return res, nil
 	}
-	// The capacity is bounded: a hostile count of empty rows costs the
-	// budget only as the rows are read.
-	table := &gofastcore.Table{Rows: make([][]string, 0, min(rows, 1024)), RowLocs: make([]gofastcore.Location, 0, min(rows, 1024))}
+	// Room for the rows counted, made once, but no more than the text
+	// budget can hold: each row takes CellCost for each of its cells.
+	n := rows
+	if left := budget.Left() - gofastcore.BlockCost; left < int64(n)*int64(gofastcore.CellCost*width) {
+		n = int(max(left, 0) / int64(gofastcore.CellCost*width))
+	}
+	table := &gofastcore.Table{Rows: make([][]string, 0, n), RowLocs: make([]gofastcore.Location, 0, n)}
 	r = csvReader{src: text, delim: d, noQuotes: noQuotes, keep: true}
 	var clean []byte
 	var ends []int

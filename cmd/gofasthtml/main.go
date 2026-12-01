@@ -66,7 +66,7 @@ func run(ctx context.Context, args []string, stdin io.Reader, stdout, stderr io.
 	flags.SetOutput(stderr)
 	var (
 		format   = flags.String("format", "json", "what to print: json, markdown or text")
-		as       = flags.String("as", "", "read every input as html, md, txt, epub, csv, tsv, ipynb, json, yaml, mht, srt or vtt (default: by extension, else by content)")
+		as       = flags.String("as", "", "read every input as html, xhtml, md, txt, epub, csv, tsv, ipynb, json, yaml, mht, srt or vtt (default: by extension, else by content)")
 		delim    = flags.String("delimiter", "", "the delimiter of csv and tsv input: one character, or \\t or tab for tab (default: a sep= first line, else tab for tsv, else sniffed for csv); a sep= first line overrides it")
 		noQuotes = flags.Bool("no-quotes", false, "read csv and tsv input with no quoting: a quote is a character like any other, and fields and rows end only at the delimiter and line ends")
 		header   = flags.Bool("header", false, "the first row of csv and tsv input is a header row, as the MIME parameter header=present declares")
@@ -112,9 +112,9 @@ func run(ctx context.Context, args []string, stdin io.Reader, stdout, stderr io.
 		return fail("unknown format %q: json, markdown or text", *format)
 	}
 	switch *as {
-	case "", "html", "md", "txt", "epub", "csv", "tsv", "ipynb", "json", "yaml", "mht", "srt", "vtt":
+	case "", "html", "xhtml", "md", "txt", "epub", "csv", "tsv", "ipynb", "json", "yaml", "mht", "srt", "vtt":
 	default:
-		return fail("unknown value %q for -as: html, md, txt, epub, csv, tsv, ipynb, json, yaml, mht, srt or vtt", *as)
+		return fail("unknown value %q for -as: html, xhtml, md, txt, epub, csv, tsv, ipynb, json, yaml, mht, srt or vtt", *as)
 	}
 	var delimiter rune
 	switch *delim {

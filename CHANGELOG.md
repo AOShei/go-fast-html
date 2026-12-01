@@ -2,6 +2,50 @@
 
 ## Unreleased
 
+- **Structured data costs less** (the regressions the 2026-12-01
+  benchmark found after JSON and YAML stopped being cut by size). Output
+  is byte for byte the same over the whole public corpus (13,727 files),
+  under three text budgets over its JSON, JSON Lines and YAML files, and
+  over synthetic sets. Seven changes: a run of records keeps only where
+  each row is (start, end, index) rather than its whole member; a
+  container cut into blocks keeps its array of members for the next
+  container; CSV rows and their locations are sized from the first
+  pass's count, within the text budget; the blocks of JSON and YAML are
+  sized from a count of the top-level members (less the records in runs)
+  taken in the first reading; a record's cells are not copied one record
+  at a time (used where they are, or kept in a slab reused once their
+  container closes); JSON keys without escapes are compared and looked up
+  by their bytes, and `fits` hands `addRow` the columns it found; and
+  `commentIn` picks its loop once, not per byte (`bytes.IndexByte` was
+  tried and was slower on the short gaps between tokens). In user-space
+  instructions of the extracting thread against the previous main:
+  records.json -9.4%, lines.jsonl -8.6%, irregular.jsonl -9.2%, the dev
+  corpus's JSON and JSON Lines -8.0%, members.json -2.3%, many small
+  members -1.8%, YAML -0.1% to -0.3%, CSV and TSV -0.7%. Bytes allocated:
+  -28% to -71% on JSON, JSON Lines and CSV/TSV, -40% on doc.yaml, -5.5%
+  on the dev YAML. Against v0.8.6, before the change of rule, records and
+  JSON Lines now take 11 to 13% fewer instructions; a file of many small
+  members still takes about 60% more, the cost of a block (and of its
+  `Attrs` map) for each member, which the rule asks for.
+- **Dead code and a run's output removed** (audit H12): `Caps.Any` in
+  `internal/dom`, never called; `bench/run.log`, the log of one benchmark
+  run, which the bench README and `comparison.md` now say is kept with
+  the run's data, not in the repository.
+- **README and package documentation brought up to date** (audit H10):
+  the status line gives the core main is on; a table "is not split by
+  rows unlike a CSV file's" and nesting "read as lines" no longer said;
+  `part.no_text` and `input.repaired` list MHTML and subtitles, with the
+  severity each has; the package comment names every format read.
+- **XHTML is read as XHTML** (audit H1): a format `xhtml` (`.xhtml`,
+  MIME `application/xhtml+xml`; `Extractor.Format`, the command's `-as
+  xhtml`) is read as HTML is but for its self-closing tags, which close
+  their element, as an EPUB's chapters and an MHTML file's XHTML parts
+  already were. Read as HTML, a `<script src="a.js"/>` or `<title/>` in
+  the head took the whole body into a stored script or the title, with
+  no warning. A `.xhtml` file now has `Source.Format` `xhtml`. The
+  public corpus has no `.xhtml` file; the NewsML children that lost
+  their text (10 dev, 4 held-out) are read once go-fast-xml passes
+  `Format: "xhtml"` for `application/xhtml+xml`.
 - **Pins go-fast-core v0.1.34** (after v0.1.33). It decodes the DOS code
   pages 437 and 850 (labels `ibm437`, `cp437`, `437`, `csPC8CodePage437`,
   `ibm850`, `cp850`, `850`, `csPC850Multilingual`, honoured in a

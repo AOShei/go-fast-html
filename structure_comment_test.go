@@ -7,7 +7,7 @@ import (
 	"github.com/AOShei/go-fast-core"
 )
 
-// Comments around tables and at the end of split containers are kept,
+// Comments around tables and at the end of containers are kept,
 // each in one block.
 func TestStructCommentsKept(t *testing.T) {
 	x := big(1024)
@@ -38,7 +38,7 @@ func TestStructCommentsKept(t *testing.T) {
 // YAML table's last row, and inside a record.
 func TestStructCommentsAfterTables(t *testing.T) {
 	x := big(1024)
-	// After the closing bracket of a split top-level value: the comments
+	// After the closing bracket of the top-level value: the comments
 	// from the first to the end of the last, brackets between them.
 	checkStruct(t, "a.json", "[\""+x+"\",\n 1 /* one */\n] /* end */\n// last\n",
 		code("[\""+x+"\"", "[0]", ""),

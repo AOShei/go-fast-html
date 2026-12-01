@@ -61,9 +61,6 @@ type Caps struct {
 	Styles int
 }
 
-// Any reports whether a bound was reached.
-func (c Caps) Any() bool { return c.Formatting || c.Clones || c.Styles > 0 }
-
 // Add adds what o reports to c.
 func (c *Caps) Add(o Caps) {
 	c.Formatting = c.Formatting || o.Formatting

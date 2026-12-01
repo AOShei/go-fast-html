@@ -26,8 +26,11 @@ const maxKeyLabel = 256
 // when the text is not YAML; the caller makes it one block.
 func (e *Extractor) yamlStructure(ctx context.Context, src []byte, m *charset.Map,
 	part *gofastcore.Part, text *gofastcore.TextBudget) (*dSplitter, *yaml.SyntaxError, error) {
-	// A first reading: is it YAML, and how many documents.
-	docs := 0
+	// A first reading: is it YAML, how many documents, and how many
+	// members their top-level values have (a block for each, about).
+	// A member of a mapping is a key and a value: two nodes.
+	docs, members, nodes, depth := 0, 0, 0, 0
+	var topMapping bool
 	p := yaml.NewParser(src, yaml.Limits{})
 	for n := 0; ; n++ {
 		if n&4095 == 0 {
@@ -46,10 +49,30 @@ func (e *Extractor) yamlStructure(ctx context.Context, src []byte, m *charset.Ma
 			}
 			return nil, &yaml.SyntaxError{Msg: err.Error()}, nil
 		}
-		if ev.Kind == yaml.DocumentStart {
+		switch ev.Kind {
+		case yaml.DocumentStart:
 			docs++
+		case yaml.MappingStart, yaml.SequenceStart:
+			if depth == 0 {
+				topMapping, nodes = ev.Kind == yaml.MappingStart, 0
+			} else if depth == 1 {
+				nodes++
+			}
+			depth++
+		case yaml.MappingEnd, yaml.SequenceEnd:
+			if depth--; depth == 0 {
+				if topMapping {
+					nodes /= 2
+				}
+				members += nodes
+			}
+		case yaml.Scalar, yaml.Alias:
+			if depth == 1 {
+				nodes++
+			}
 		}
 	}
+	reserveBlocks(part, text, members+docs+1)
 	s := &dSplitter{ctx: ctx, src: src, m: m, format: "yaml", text: text, part: part, head: -1,
 		comment: yamlComment}
 	s.keyText = func(k keyRef) string { return k.s }
