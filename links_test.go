@@ -22,8 +22,8 @@ func imageHrefs(doc *gofastcore.Document) []string {
 }
 
 // TestImageHref: a picture inside a link has the link's address in
-// Image.Href, as written, as a link span over text has it, with
-// Options.Spans; an image map's areas are not this.
+// Image.Href, as written, as a link span over text has it, whether or not
+// Options.Spans asks for spans; an image map's areas are not this.
 func TestImageHref(t *testing.T) {
 	spans := &gofastcore.Options{Spans: true}
 	for _, c := range []struct {
@@ -38,15 +38,10 @@ func TestImageHref(t *testing.T) {
 		{"html", `<img src=m.png alt=M usemap=#m><map name=m><area href=/x alt=X shape=rect coords=0,0,1,1></map>`, "M="},
 		{"md", "[![R](r.png)](https://example.org/r) ![S](s.png)\n", "R=https://example.org/r|S="},
 	} {
-		doc := extractAs(t, c.format, c.src, spans)
-		if got := strings.Join(imageHrefs(doc), "|"); got != c.want {
-			t.Errorf("%s: got %q, want %q", c.src, got, c.want)
-		}
-		// Without spans, no link is given, on text or on a picture.
-		doc = extractAs(t, c.format, c.src, nil)
-		for _, b := range doc.AllBlocks() {
-			if b.Image != nil && b.Image.Href != "" {
-				t.Errorf("%s without spans: href %q", c.src, b.Image.Href)
+		for _, opts := range []*gofastcore.Options{spans, nil} {
+			doc := extractAs(t, c.format, c.src, opts)
+			if got := strings.Join(imageHrefs(doc), "|"); got != c.want {
+				t.Errorf("%s (spans %v): got %q, want %q", c.src, opts != nil, got, c.want)
 			}
 		}
 	}
@@ -71,14 +66,15 @@ func TestImageHrefBudget(t *testing.T) {
 	for _, c := range []struct {
 		limit int
 		cut   bool
-	}{{need + len(long), false}, {need + len(long) - 1, true}} {
-		opts := &gofastcore.Options{Spans: true, Limits: gofastcore.Limits{MaxTextBytes: int64(c.limit)}}
+		spans bool
+	}{{need + len(long), false, true}, {need + len(long) - 1, true, true}, {need + len(long), false, false}, {need + len(long) - 1, true, false}} {
+		opts := &gofastcore.Options{Spans: c.spans, Limits: gofastcore.Limits{MaxTextBytes: int64(c.limit)}}
 		doc, err := (&Extractor{Format: "html"}).Extract(context.Background(), strings.NewReader(src), int64(len(src)), opts)
 		if err != nil {
 			t.Fatal(err)
 		}
 		if got := len(imageHrefs(doc)) == 0; got != c.cut {
-			t.Errorf("limit %d: cut %v, want %v", c.limit, got, c.cut)
+			t.Errorf("limit %d, spans %v: cut %v, want %v", c.limit, c.spans, got, c.cut)
 		}
 	}
 }

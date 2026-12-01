@@ -86,8 +86,8 @@ func (w *walker) metaValue(s string, ctl int) string {
 }
 
 // image emits an img as an image block, after the block it stands in.
-// Inside an a element with an address, Image.Href is that address, with
-// Config.Spans as the link span over text is.
+// Inside an a element with an address, Image.Href is that address,
+// whatever Config.Spans says.
 func (w *walker) image(n *dom.Node) {
 	w.res.Images++
 	src, _ := n.Attr("src")
@@ -107,11 +107,9 @@ func (w *walker) image(n *dom.Node) {
 		return
 	}
 	alt, _ := n.Attr("alt")
-	img := &gofastcore.Image{}
-	if w.cfg.Spans {
-		// A picture inside a link: where the link goes, as written.
-		img.Href = w.link
-	}
+	// A picture inside a link: where the link goes, as written, whether
+	// or not spans are asked for (the link is the image's own field).
+	img := &gofastcore.Image{Href: w.link}
 	if v, ok := n.Attr("width"); ok {
 		if x, ok := parseInt(v); ok && x > 0 && x < 1<<24 {
 			img.Width = int(x)

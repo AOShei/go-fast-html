@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+- **`Image.Href` is given whatever `Options.Spans` says** (Andrew's
+  decision D5, as go-fast-ooxml, go-fast-msbin and go-fast-rtf give it):
+  it is the image's own field, not a span. It still counts against the
+  text budget. With spans on nothing changes; with spans off, over the
+  corpus, the same 757 pictures in 57 files gain their address as with
+  spans on (dev 630 in 42 files, held-out 127 in 15), and nothing else
+  changes.
 - **Text that is not JSON or YAML is one code block.** A file with a
   syntax error, nested deeper than 512, or cut by the decode budget was
   read as lines in pieces of 1,000 lines or 256 KiB, the later ones

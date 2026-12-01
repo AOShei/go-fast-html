@@ -179,7 +179,7 @@ One part of kind `body`, numbered 1, and, when the page has script or style text
 | `caption`, `figcaption`, `legend` | `caption` |
 | `pre`, `listing`, `xmp`, `plaintext` | `code`, verbatim; `Attrs["language"]` from a `language-x` or `lang-x` class on it or its `code` |
 | `blockquote` | `quote`, `Level` the nesting depth |
-| `img` | `image` with the alt text; `Image.ID` the `src` (a `sha256:` hash for a `data:` URI or a very long address), `Width`/`Height` from the attributes; with `ImagesData`, the bytes of `data:` URIs. Inside an `a href` (an `img` of a `picture`, an SVG `image` too), `Image.Href` is the link's address as written, as a link span over text has it, with `Options.Spans` as links are; it counts against the text budget. go-fast-odf gives a picture inside a drawing's link (`draw:a`) the same way. The areas of an image map are not this (see Attribute text) |
+| `img` | `image` with the alt text; `Image.ID` the `src` (a `sha256:` hash for a `data:` URI or a very long address), `Width`/`Height` from the attributes; with `ImagesData`, the bytes of `data:` URIs. Inside an `a href` (an `img` of a `picture`, an SVG `image` too), `Image.Href` is the link's address as written, as a link span over text has it, whether or not `Options.Spans` asks for spans (it is the image's own field, not a span); it counts against the text budget. go-fast-odf gives a picture inside a drawing's link (`draw:a`) the same way. The areas of an image map are not this (see Attribute text) |
 | `a href` | a link span, with `Options.Spans` |
 | `b`, `strong`, `i`, `em`, `u`, `s`, `del`, `code`, `kbd`, `sub`, `sup`, ... | style spans, with `Options.Spans` |
 | `br` | `\n` in the text |
