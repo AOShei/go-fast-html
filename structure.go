@@ -386,6 +386,15 @@ func (s *dSplitter) distinctKeys(cells []dCell) bool {
 	return true
 }
 
+// reserveBlocks makes room for n blocks in part, once: no more than the
+// text budget can hold, each block taking BlockCost.
+func reserveBlocks(part *gofastcore.Part, text *gofastcore.TextBudget, n int) {
+	n = int(min(int64(n), max(text.Left(), 0)/gofastcore.BlockCost))
+	if n > cap(part.Blocks)-len(part.Blocks) {
+		part.Blocks = append(make([]gofastcore.Block, 0, len(part.Blocks)+n), part.Blocks...)
+	}
+}
+
 // runRows counts the members of kids that are in a run of records.
 func runRows(kids []dUnit) int {
 	n := 0
