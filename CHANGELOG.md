@@ -2,6 +2,16 @@
 
 ## Unreleased
 
+- **Pins go-fast-core v0.1.34** (after v0.1.33). It decodes the DOS code
+  pages 437 and 850 (labels `ibm437`, `cp437`, `437`, `csPC8CodePage437`,
+  `ibm850`, `cp850`, `850`, `csPC850Multilingual`, honoured in a
+  `<meta>` and in `Extractor.Charset`; they were not decoded and read as
+  windows-1252 with `html.charset_unsupported`), corrects 20 two-byte
+  pairs of GB18030 to the Encoding Standard, and adds
+  `UnreadContentMessage` (this library raises no
+  `input.unread_content`). Over the public corpus (10,313 dev and 3,414
+  held-out files) with spans on, no document changes: no file declares
+  those code pages or uses those pairs.
 - **`Image.Href` is given whatever `Options.Spans` says** (Andrew's
   decision D5, as go-fast-ooxml, go-fast-msbin and go-fast-rtf give it):
   it is the image's own field, not a span. It still counts against the

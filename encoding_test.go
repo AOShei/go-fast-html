@@ -158,3 +158,26 @@ func TestEncodingEPUBChapter(t *testing.T) {
 		t.Errorf("text %.200q", docText(doc))
 	}
 }
+
+// TestDOSCodePages: the DOS code pages 437 and 850 (go-fast-core v0.1.34)
+// are decoded by their labels, in a meta element and in Extractor.Charset.
+func TestDOSCodePages(t *testing.T) {
+	for _, c := range []struct{ label, src, want string }{
+		{"cp437", "caf\x82 \x9c \xe1", "café £ ß"},
+		{"IBM850", "caf\x82 \x9c \xd0", "café £ ð"},
+	} {
+		doc := extract(t, `<meta charset="`+c.label+`"><p>`+c.src+`</p>`, nil)
+		if got := doc.Parts[0].Blocks[0].Text; got != c.want {
+			t.Errorf("%s in a meta: %q, want %q", c.label, got, c.want)
+		}
+		for _, w := range doc.AllWarnings() {
+			if w.Code == WarnCharsetUnsupported {
+				t.Errorf("%s: %s", c.label, w.Message)
+			}
+		}
+		d, err := (&Extractor{Format: "html", Charset: c.label}).Extract(context.Background(), strings.NewReader("<p>"+c.src), int64(len(c.src)+3), nil)
+		if err != nil || d.Parts[0].Blocks[0].Text != c.want {
+			t.Errorf("%s as Extractor.Charset: %v %q", c.label, err, d.Parts[0].Blocks[0].Text)
+		}
+	}
+}
