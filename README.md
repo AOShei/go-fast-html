@@ -200,6 +200,8 @@ One part of kind `body`, numbered 1, and, when the page has script or style text
 | `<meta name=keywords>` | `Metadata.Keywords`, one entry, not split |
 | `<meta name=description>` | `Metadata.Extra["description"]` |
 | `<meta name=generator>` | `Metadata.Application` |
+| any other `<meta name>`, and `<meta property>` (Open Graph, `article:published_time`, Dublin Core `DC.*`, `date`, `robots`, ...) | `Metadata.Extra["meta.<name>"]` (`ExtraMetaPrefix`), the name as written, the value white space collapsed, the values of one name a line each; up to 256 names (a name over 251 bytes, or past 256, is left out, with `limit.exceeded`). go-fast-xml and MHTML keep their headers so too |
+| `<link rel=canonical href>` | `Metadata.Extra["url"]`, the first, as written (where an MHTML file is saved from is in its `snapshot-content-location` header, and in `url` when the page declares none) |
 | `<html lang>` | `Metadata.Language` |
 
 Outside `pre` (and `white-space: pre` in inline style), white space is collapsed as CSS `white-space: normal` does. Ligatures U+FB00–U+FB06 are written as their letters everywhere but in code.

@@ -36,7 +36,11 @@ func (w *walker) meta(n *dom.Node) {
 	if w.frame != nil {
 		return // a srcdoc document's meta is not the page's
 	}
-	name, _ := n.Attr("name")
+	name, ok := n.Attr("name")
+	if !ok {
+		// RDFa's property (Open Graph's og:title, article:published_time).
+		name, _ = n.Attr("property")
+	}
 	m := &w.res.Meta
 	v, ctl := cleanProse(content, true)
 	if v == "" {
@@ -67,6 +71,59 @@ func (w *walker) meta(n *dom.Node) {
 		if m.Application == "" {
 			m.Application = w.metaValue(v, ctl)
 		}
+	default:
+		// Any other: in Extra["meta.<name>"], the name as written, the
+		// values of one name a line each.
+		key := cleanRef(name)
+		if key == "" {
+			return
+		}
+		key = ExtraMetaPrefix + key
+		if m.Extra == nil {
+			m.Extra = map[string]string{}
+		}
+		old, seen := m.Extra[key]
+		if !seen && (w.metaNames >= MaxMetaList || len(key) > MaxMetaName) {
+			w.res.MetaNamesLeftOut++
+			return
+		}
+		v = w.metaValue(v, ctl)
+		if seen {
+			v = old + "\n" + v
+			if len(v) > MaxMeta {
+				w.res.MetaCut++
+				return // the values past the bound are left out
+			}
+		} else {
+			w.metaNames++
+		}
+		m.Extra[key] = v
+	}
+}
+
+// canonical puts the address a <link rel=canonical> gives in
+// Extra["url"], the first one, as written.
+func (w *walker) canonical(n *dom.Node, rel string) {
+	if w.frame != nil || w.res.Meta.Extra["url"] != "" {
+		return
+	}
+	for _, r := range strings.Fields(strings.ToLower(rel)) {
+		if r != "canonical" {
+			continue
+		}
+		href, _ := n.Attr("href")
+		if href = cleanRef(href); href == "" {
+			return
+		}
+		if len(href) > MaxMeta {
+			w.res.MetaCut++
+			return
+		}
+		if w.res.Meta.Extra == nil {
+			w.res.Meta.Extra = map[string]string{}
+		}
+		w.res.Meta.Extra["url"] = href
+		return
 	}
 }
 

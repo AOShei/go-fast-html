@@ -2,6 +2,17 @@
 
 ## Unreleased
 
+- **Every `<meta name>` and `<meta property>` is kept** (audit H4). Only
+  author, description, keywords and generator were read; the others
+  (Open Graph, `article:published_time`, Dublin Core, `date`, `robots`)
+  were dropped without a warning. They are now in
+  `Metadata.Extra["meta.<name>"]` (`ExtraMetaPrefix`), the name as
+  written, the values of one name a line each, up to 256 names
+  (`limit.exceeded` past it). The canonical link (`<link rel=canonical>`)
+  is `Extra["url"]`, the key MHTML gives where a page was saved from.
+  Over the corpus, 213 dev files gain 656 keys and 77 held-out files 306
+  (HTML 17 dev and 9 held-out pages, MHTML 12 and 4; the rest XML
+  read as HTML).
 - **`cid:` and `mid:` addresses are not outside references** (audit
   H3; RFC 2392: they name parts of the message the page is in). An HTML
   mail body's pictures (`<img src="cid:logo1">`) were counted in

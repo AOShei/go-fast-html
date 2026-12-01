@@ -573,14 +573,15 @@ func (t *tally) finish(doc *gofastcore.Document) {
 
 // metaCuts counts what the bounds on a page's metadata cut.
 type metaCuts struct {
-	values, authors, keywords int
-	lang                      bool
+	values, authors, keywords, names int
+	lang                             bool
 }
 
 func (m *metaCuts) add(r *blocks.Result) {
 	m.values += r.MetaCut
 	m.authors += r.AuthorsLeftOut
 	m.keywords += r.KeywordsLeftOut
+	m.names += r.MetaNamesLeftOut
 	m.lang = m.lang || r.LangLeftOut
 }
 
@@ -597,6 +598,10 @@ func (m *metaCuts) warn(doc *gofastcore.Document) {
 	if m.keywords > 0 {
 		doc.Warn(gofastcore.SeverityError, gofastcore.WarnLimitExceeded,
 			fmt.Sprintf("the page has more than %d keyword declarations; %s left out", blocks.MaxMetaList, count(m.keywords, "was", "were")))
+	}
+	if m.names > 0 {
+		doc.Warn(gofastcore.SeverityError, gofastcore.WarnLimitExceeded,
+			fmt.Sprintf("meta elements of more than %d names, or with a name longer than %d bytes: %s left out of the metadata", blocks.MaxMetaList, blocks.MaxMetaName-len(blocks.ExtraMetaPrefix), count(m.names, "was", "were")))
 	}
 	if m.lang {
 		doc.Warn(gofastcore.SeverityError, gofastcore.WarnLimitExceeded,

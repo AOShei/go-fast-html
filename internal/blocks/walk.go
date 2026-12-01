@@ -55,6 +55,9 @@ type Result struct {
 	// AuthorsLeftOut and KeywordsLeftOut count the author and keyword
 	// declarations past MaxMetaList, left out.
 	AuthorsLeftOut, KeywordsLeftOut int
+	// MetaNamesLeftOut counts the meta elements whose name was left out
+	// of Extra: past MaxMetaList names, or a name longer than MaxMetaName.
+	MetaNamesLeftOut int
 	// LangLeftOut reports an html lang longer than MaxLang, left out.
 	LangLeftOut bool
 	// AnchorsLeftOut counts the elements whose id (or an a's name) is
@@ -99,6 +102,15 @@ const MaxMetaList = 256
 
 // MaxLang bounds the length of the html element's lang and of a code
 // block's language; a longer one is left out.
+// MaxMetaName bounds the key a meta element's name makes in
+// Metadata.Extra ("meta." and the name): a longer one is left out.
+const MaxMetaName = 256
+
+// ExtraMetaPrefix begins the key of Metadata.Extra under which a meta
+// element's value is, its name as written after it ("meta.og:title"),
+// for the names not read into a field of their own.
+const ExtraMetaPrefix = "meta."
+
 const MaxLang = 64
 
 // MaxAnchor bounds the length of an id used as Loc.Anchor; a longer id
@@ -148,6 +160,8 @@ type walker struct {
 	// span over its text has it: an image there links to it, with or
 	// without spans.
 	link string
+	// metaNames counts the names of meta elements in Extra.
+	metaNames int
 }
 
 // newBuf returns a buffer whose dropped control characters are counted
@@ -255,6 +269,7 @@ func (w *walker) element(n *dom.Node) {
 		return
 	case "link":
 		rel, _ := n.Attr("rel")
+		w.canonical(n, rel)
 		if strings.Contains(strings.ToLower(rel), "stylesheet") {
 			w.res.Stylesheets++
 		}

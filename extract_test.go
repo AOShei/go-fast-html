@@ -660,3 +660,30 @@ func TestStructuredData(t *testing.T) {
 		}
 	}
 }
+
+// TestMetaExtra: every <meta name> or <meta property> not read into a
+// field of its own is in Metadata.Extra["meta.<name>"] as written, the
+// values of one name a line each; the canonical link is Extra["url"].
+func TestMetaExtra(t *testing.T) {
+	src := `<head><meta name="author" content="Ann"><meta property="og:title" content=" The  title ">` +
+		`<meta name="DC.date" content="2026-12-01"><meta name="robots" content="noindex"><meta name="robots" content="nofollow">` +
+		`<meta property="article:published_time" content="2026-11-30T10:00:00Z">` +
+		`<link rel="alternate canonical" href=" https://example.org/a "><link rel=canonical href="https://example.org/b"></head>` +
+		`<body><iframe srcdoc="<meta name=inner content=x>"></iframe><p>x</p></body>`
+	doc := extract(t, src, nil)
+	want := map[string]string{
+		"meta.og:title": "The title", "meta.DC.date": "2026-12-01", "meta.robots": "noindex\nnofollow",
+		"meta.article:published_time": "2026-11-30T10:00:00Z", "url": "https://example.org/a",
+	}
+	for k, v := range want {
+		if got := doc.Metadata.Extra[k]; got != v {
+			t.Errorf("Extra[%q] = %q, want %q", k, got, v)
+		}
+	}
+	if _, ok := doc.Metadata.Extra["meta.author"]; ok || len(doc.Metadata.Authors) != 1 {
+		t.Errorf("author: %+v", doc.Metadata)
+	}
+	if _, ok := doc.Metadata.Extra["meta.inner"]; ok {
+		t.Error("a srcdoc document's meta is not the page's")
+	}
+}
