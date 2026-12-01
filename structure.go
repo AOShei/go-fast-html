@@ -764,12 +764,22 @@ func (s *dSplitter) gapComment(start int) int {
 // commentIn returns the offset of the first comment between from and to,
 // text that is no value, or -1.
 func (s *dSplitter) commentIn(from, to int) int {
-	for i := from; i < to; i++ {
-		switch c := s.src[i]; {
-		case s.format == "json" && c == '/' && i+1 < to && (s.src[i+1] == '/' || s.src[i+1] == '*'):
-			return i
-		case s.format == "yaml" && c == '#' && (i == 0 || s.src[i-1] == ' ' || s.src[i-1] == '\t' || s.src[i-1] == '\n' || s.src[i-1] == '\r'):
-			return i
+	src := s.src
+	switch s.format {
+	case "json":
+		// "//" or "/*". The text between two tokens is short: a loop over
+		// it costs less than a call to look for the byte.
+		for i := from; i+1 < to; i++ {
+			if src[i] == '/' && (src[i+1] == '/' || src[i+1] == '*') {
+				return i
+			}
+		}
+	case "yaml":
+		// "#" at the start or after white space.
+		for i := from; i < to; i++ {
+			if src[i] == '#' && (i == 0 || src[i-1] == ' ' || src[i-1] == '\t' || src[i-1] == '\n' || src[i-1] == '\r') {
+				return i
+			}
 		}
 	}
 	return -1
