@@ -403,7 +403,7 @@ func (e *Extractor) mhtml(ctx context.Context, doc *gofastcore.Document, src []b
 					img.Data = d
 				} else {
 					part.Warn(gofastcore.SeverityError, gofastcore.WarnLimitExceeded,
-						"the limit on decoded bytes was reached; 1 image has no data")
+						gofastcore.DecodeLimitMessage("1 image has no data"))
 				}
 			}
 			if text.Take(gofastcore.BlockCost + len(ref) + len(img.Data)) {
@@ -411,7 +411,7 @@ func (e *Extractor) mhtml(ctx context.Context, doc *gofastcore.Document, src []b
 				part.Warn(gofastcore.SeverityWarning, gofastcore.WarnPartImageOnly, "1 image, no text")
 			} else {
 				part.Warn(gofastcore.SeverityError, gofastcore.WarnLimitExceeded,
-					"the limit on the amount of text was reached; the body is cut off there")
+					gofastcore.TextLimitMessage("the body is cut off there"))
 			}
 		} else {
 			shown[root] = false // listed with the rest
@@ -425,7 +425,7 @@ func (e *Extractor) mhtml(ctx context.Context, doc *gofastcore.Document, src []b
 		page, ok := a.data(rp)
 		if !ok {
 			part.Warn(gofastcore.SeverityError, gofastcore.WarnLimitExceeded,
-				"the limit on decoded bytes was reached; the page was not read")
+				gofastcore.DecodeLimitMessage("the page was not read"))
 			part.Finish()
 		} else {
 			overBudget := 0
@@ -468,7 +468,7 @@ func (e *Extractor) mhtml(ctx context.Context, doc *gofastcore.Document, src []b
 			}
 			if overBudget > 0 {
 				part.Warn(gofastcore.SeverityError, gofastcore.WarnLimitExceeded,
-					"the limit on decoded bytes was reached; "+count(overBudget, "image has", "images have")+" no data")
+					gofastcore.DecodeLimitMessage(count(overBudget, "image has", "images have")+" no data"))
 			}
 		}
 	} else {
@@ -629,7 +629,7 @@ func (e *Extractor) mhtmlRest(ctx context.Context, a *mhtmlArchive, shown map[in
 			if !text.Take(gofastcore.BlockCost + len(ref)*2 + len(img.Data)) {
 				cut = true
 				stored.Warn(gofastcore.SeverityError, gofastcore.WarnLimitExceeded,
-					"the limit on the amount of text was reached; the stored part is cut off there")
+					gofastcore.TextLimitMessage("the stored part is cut off there"))
 				continue
 			}
 			b := gofastcore.Block{Kind: gofastcore.KindImage, Image: img,
@@ -641,7 +641,7 @@ func (e *Extractor) mhtmlRest(ctx context.Context, a *mhtmlArchive, shown map[in
 			continue
 		}
 		if strings.Contains(p.mediatype, "javascript") || strings.Contains(p.mediatype, "ecmascript") {
-			t.active++
+			t.active[blocks.ActFile]++
 		}
 		mt := p.mediatype
 		if cs := p.params["charset"]; cs != "" && strings.HasPrefix(mt, "text/") && len(cs) <= 64 && mimeToken(cs) {
@@ -662,11 +662,11 @@ func (e *Extractor) mhtmlRest(ctx context.Context, a *mhtmlArchive, shown map[in
 	}
 	if overBudget > 0 {
 		stored.Warn(gofastcore.SeverityError, gofastcore.WarnLimitExceeded,
-			"the limit on decoded bytes was reached; "+count(overBudget, "image has", "images have")+" no data")
+			gofastcore.DecodeLimitMessage(count(overBudget, "image has", "images have")+" no data"))
 	}
 	if childOverBudget > 0 {
 		doc.Warn(gofastcore.SeverityError, gofastcore.WarnLimitExceeded,
-			"the limit on decoded bytes was reached; "+count(childOverBudget, "embedded document was", "embedded documents were")+" not read")
+			gofastcore.DecodeLimitMessage(count(childOverBudget, "embedded document was", "embedded documents were")+" not read"))
 	}
 	if whole && len(stored.Blocks) > 0 {
 		stored.Finish()

@@ -558,3 +558,20 @@ func TestXHTML(t *testing.T) {
 		t.Errorf("as html: %+v", doc.Parts[0].Blocks)
 	}
 }
+
+// TestActiveContentMessage: input.active_content is worded by core's
+// ActiveContentMessage: each kind with its number, which are read as text
+// into the stored part, and that none of it is run.
+func TestActiveContentMessage(t *testing.T) {
+	doc := extract(t, `<script>a()</script><script src=b.js></script><p onclick="f()"><a href="javascript:g()">x</a></p>`, nil)
+	var got []string
+	for _, w := range doc.Warnings {
+		if w.Code == gofastcore.WarnInputActiveContent {
+			got = append(got, w.Severity.String()+": "+w.Message)
+		}
+	}
+	want := "info: 2 scripts (read as text into the stored part), 1 address that runs a script (javascript:, vbscript:), 1 event handler attribute; none of it is run"
+	if len(got) != 1 || got[0] != want {
+		t.Errorf("got %q\nwant %q", got, want)
+	}
+}

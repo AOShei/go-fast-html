@@ -47,8 +47,8 @@ func (e *Extractor) dataText(ctx context.Context, doc *gofastcore.Document, src 
 	}
 	if cut {
 		part.Warn(gofastcore.SeverityError, gofastcore.WarnLimitExceeded,
-			fmt.Sprintf("the limit on decoded bytes was reached; the rest of the input was not read (%d bytes)",
-				int64(len(src))-m.Source(len(decoded))))
+			gofastcore.DecodeLimitMessage(fmt.Sprintf("the rest of the input was not read (%d bytes)",
+				int64(len(src))-m.Source(len(decoded)))))
 	}
 
 	// JSON and YAML are cut by their structure; text that is neither is

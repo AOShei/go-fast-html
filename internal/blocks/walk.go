@@ -39,7 +39,7 @@ type Result struct {
 	Meta     gofastcore.Metadata
 	Title    bool // a <title> was found
 	Cut      bool // the text budget ran out; the blocks stop there
-	Active   int  // scripts, event handler attributes, javascript: links
+	Active   Acts // active content, by kind
 	External Refs // resources the page loads from elsewhere, by kind
 	// ImageData counts images given as data: URIs whose bytes could not
 	// be decoded.
@@ -272,7 +272,7 @@ func (w *walker) element(n *dom.Node) {
 		// Its address is a link, as an a element's is; its text is in
 		// attribute notes (attrNotes).
 		if href, _ := n.Attr("href"); isScriptURL(href) {
-			w.res.Active++
+			w.res.Active[ActAddress]++
 		}
 		w.srcRef(n, "src", RefResource)
 		return
@@ -428,7 +428,7 @@ func (w *walker) inline(n *dom.Node, style gofastcore.Style) {
 		href, _ = n.Attr("href")
 		href = strings.TrimSpace(href)
 		if isScriptURL(href) {
-			w.res.Active++
+			w.res.Active[ActAddress]++
 		}
 		if href != "" && b.href == "" {
 			b.href = cleanRef(href)
@@ -834,7 +834,7 @@ func (w *walker) script(n *dom.Node) {
 	lang := "javascript"
 	switch {
 	case typ == "" || strings.Contains(typ, "javascript") || strings.Contains(typ, "ecmascript") || typ == "module" || typ == "text/jscript" || typ == "text/livescript":
-		w.res.Active++
+		w.res.Active[ActScript]++
 	case strings.Contains(typ, "json"):
 		lang = "json"
 	default:
@@ -974,13 +974,13 @@ func (w *walker) field(n *dom.Node, value string, ws dom.WS) {
 func (w *walker) activeAttrs(n *dom.Node) {
 	for _, a := range n.Attrs {
 		if strings.HasPrefix(a.Name, "on") && len(a.Name) > 2 {
-			w.res.Active++
+			w.res.Active[ActHandler]++
 			continue
 		}
 		switch a.Name {
 		case "src", "action", "formaction", "data":
 			if isScriptURL(a.Value) {
-				w.res.Active++
+				w.res.Active[ActAddress]++
 			}
 		}
 	}

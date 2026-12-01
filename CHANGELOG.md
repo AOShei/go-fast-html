@@ -2,6 +2,18 @@
 
 ## Unreleased
 
+- **One wording for the budgets and active content** (core v0.2.0's
+  helpers). Every `limit.exceeded` of the text budget and of the decode
+  budget is worded by `TextLimitMessage` and `DecodeLimitMessage`: "the
+  limit on text (Limits.MaxTextBytes) was reached; the body is cut off
+  there", where it said "the limit on the amount of text was reached;
+  ...", and the same for decoded bytes. `input.active_content` is worded
+  by `ActiveContentMessage`, each kind with its number: "2 scripts (read
+  as text into the stored part), 1 event handler attribute; none of it is
+  run", where it gave one number for all ("3 scripts, event handler
+  attributes or javascript: addresses; script text is read as data into
+  the stored part, and nothing is run"). An EPUB's or MHTML file's script
+  files are a kind of their own. Counts do not change.
 - **Pins go-fast-core v0.2.0 (schema 0.3).** Documents now say
   `schema_version` 0.3. The pin alone changes nothing else: over the
   public corpus (10,313 dev and 3,414 held-out files) every document is

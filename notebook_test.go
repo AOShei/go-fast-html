@@ -320,13 +320,13 @@ func TestNotebookBudgets(t *testing.T) {
 	}
 	doc := nbDoc(t, nb(cells...), &gofastcore.Options{Limits: gofastcore.Limits{MaxTextBytes: 1000}})
 	w := csvWarnings(doc, gofastcore.WarnLimitExceeded)
-	if len(w) != 1 || !strings.HasPrefix(w[0], "the limit on the amount of text was reached; the body is cut off there (") ||
+	if len(w) != 1 || !strings.HasPrefix(w[0], "the limit on text (Limits.MaxTextBytes) was reached; the body is cut off there (") ||
 		!strings.HasSuffix(w[0], " cells not read)") {
 		t.Errorf("text: %q", w)
 	}
 	doc = nbDoc(t, nb(cells...), &gofastcore.Options{Limits: gofastcore.Limits{MaxDecodedBytes: 1000}})
 	w = csvWarnings(doc, gofastcore.WarnLimitExceeded)
-	if len(w) != 1 || !strings.HasPrefix(w[0], "the limit on decoded bytes was reached; the rest of the notebook was not read (") {
+	if len(w) != 1 || !strings.HasPrefix(w[0], "the limit on decoded bytes (Limits.MaxDecodedBytes) was reached; the rest of the notebook was not read (") {
 		t.Errorf("decode: %q", w)
 	}
 	long := codeCell(strings.Repeat("i", 2000), "x")

@@ -146,11 +146,11 @@ func (e *Extractor) notebook(ctx context.Context, doc *gofastcore.Document, src 
 	}
 	if r.attachOver > 0 {
 		part.Warn(gofastcore.SeverityError, gofastcore.WarnLimitExceeded,
-			"the limit on decoded bytes was reached; "+count(r.attachOver, "attached image has", "attached images have")+" no data")
+			gofastcore.DecodeLimitMessage(count(r.attachOver, "attached image has", "attached images have")+" no data"))
 	}
 	if r.decodeCut {
 		part.Warn(gofastcore.SeverityError, gofastcore.WarnLimitExceeded,
-			"the limit on decoded bytes was reached; the rest of the notebook was not read"+r.left)
+			gofastcore.DecodeLimitMessage("the rest of the notebook was not read"+r.left))
 	}
 	part.Blocks = r.agg.Blocks
 	e.report(&part, walked{res: r.agg, caps: r.caps, limited: r.limited, left: r.left, replaced: r.replaced}, r.decodeCut, r.pc, t)
@@ -729,7 +729,7 @@ func (r *nbReader) merge(w walked) {
 	a, s := r.agg, w.res
 	a.Blocks = append(a.Blocks, s.Blocks...)
 	a.Cut = a.Cut || s.Cut
-	a.Active += s.Active
+	a.Active.Add(&s.Active)
 	a.External.Add(&s.External)
 	a.ImageData += s.ImageData
 	a.ImageBudget += s.ImageBudget

@@ -43,7 +43,7 @@ const (
 //	input.active_content      the page has scripts, event handler attributes
 //	                          or javascript: addresses; script text is read
 //	                          as data into the stored part, and nothing is
-//	                          run
+//	                          run (core's ActiveContentMessage)
 //	input.external_reference  the page loads resources from elsewhere:
 //	                          pictures, stylesheets, scripts, frames, a
 //	                          refresh to another address, a form's target;
@@ -436,7 +436,7 @@ func (e *Extractor) Extract(ctx context.Context, r io.ReaderAt, size int64, opts
 // tally collects what the pages of a document found that concerns the
 // document as a whole.
 type tally struct {
-	active        int
+	active        blocks.Acts
 	external      blocks.Refs
 	meta          metaCuts
 	charsets      []string           // declared encodings not decoded, each once
@@ -518,9 +518,8 @@ func (t *tally) finish(doc *gofastcore.Document) {
 		doc.Warn(gofastcore.SeverityWarning, WarnCharsetUnsupported,
 			fmt.Sprintf("%d chapters declare an encoding that is not decoded (%s); they were read as windows-1252", pages, strings.Join(list, ", ")))
 	}
-	if t.active > 0 {
-		doc.Warn(gofastcore.SeverityInfo, gofastcore.WarnInputActiveContent,
-			fmt.Sprintf("%d scripts, event handler attributes or javascript: addresses; script text is read as data into the stored part, and nothing is run", t.active))
+	if msg := gofastcore.ActiveContentMessage(t.active.Items()); msg != "" {
+		doc.Warn(gofastcore.SeverityInfo, gofastcore.WarnInputActiveContent, msg)
 	}
 	if n := t.external.Total(); n > 0 {
 		doc.Warn(gofastcore.SeverityWarning, gofastcore.WarnInputExternalReference,
@@ -620,7 +619,7 @@ func (e *Extractor) page(ctx context.Context, src []byte, format string, pc page
 	}
 	if cut {
 		part.Warn(gofastcore.SeverityError, gofastcore.WarnLimitExceeded,
-			"the limit on decoded bytes was reached; the rest of the input was not read")
+			gofastcore.DecodeLimitMessage("the rest of the input was not read"))
 	}
 
 	if format == "txt" {
@@ -630,7 +629,7 @@ func (e *Extractor) page(ctx context.Context, src []byte, format string, pc page
 		}
 		if spent {
 			part.Warn(gofastcore.SeverityError, gofastcore.WarnLimitExceeded,
-				"the limit on the amount of text was reached; the body is cut off there")
+				gofastcore.TextLimitMessage("the body is cut off there"))
 		}
 		cut = cut || spent
 		if len(part.Blocks) == 0 && !cut {
@@ -669,7 +668,7 @@ func (e *Extractor) page(ctx context.Context, src []byte, format string, pc page
 		if h.Cut && !cut {
 			cut = true
 			part.Warn(gofastcore.SeverityError, gofastcore.WarnLimitExceeded,
-				"the limit on decoded bytes was reached while the Markdown was rendered; the rest was not read")
+				gofastcore.DecodeLimitMessage("while the Markdown was rendered; the rest was not read"))
 		}
 		page = h.B
 		source = func(i int) int64 { return m.Source(h.Source(i)) }
@@ -754,7 +753,7 @@ func (e *Extractor) report(part *gofastcore.Part, w walked, cut bool, pc pageCon
 	if res.FrameDecode && !cut {
 		cut = true
 		part.Warn(gofastcore.SeverityError, gofastcore.WarnLimitExceeded,
-			"the limit on decoded bytes was reached in an iframe srcdoc document; the rest of it was not read")
+			gofastcore.DecodeLimitMessage("in an iframe srcdoc document; the rest of it was not read"))
 	}
 	caps := w.caps
 	caps.Add(res.FrameCaps)
@@ -767,7 +766,7 @@ func (e *Extractor) report(part *gofastcore.Part, w walked, cut bool, pc pageCon
 		part.Warn(gofastcore.SeverityError, gofastcore.WarnLimitExceeded,
 			textCutMessage(part.Kind)+w.left)
 	}
-	t.active += res.Active
+	t.active.Add(&res.Active)
 	t.external.Add(&res.External)
 	if !pc.chapter && !pc.notebook {
 		// An EPUB chapter's metadata is not the document's: only its
@@ -788,9 +787,9 @@ func (e *Extractor) report(part *gofastcore.Part, w walked, cut bool, pc pageCon
 	}
 	t.stored = append(t.stored, res.Stored...)
 	if n := res.ImageBudget; n > 0 {
-		msg := "the limit on decoded bytes was reached; 1 data: image was not decoded and has no ID or data"
+		msg := gofastcore.DecodeLimitMessage("1 data: image was not decoded and has no ID or data")
 		if n > 1 {
-			msg = fmt.Sprintf("the limit on decoded bytes was reached; %d data: images were not decoded and have no ID or data", n)
+			msg = gofastcore.DecodeLimitMessage(fmt.Sprintf("%d data: images were not decoded and have no ID or data", n))
 		}
 		part.Warn(gofastcore.SeverityError, gofastcore.WarnLimitExceeded, msg)
 	}
@@ -822,9 +821,9 @@ func (e *Extractor) report(part *gofastcore.Part, w walked, cut bool, pc pageCon
 }
 
 // textCutMessage is the message of the warning that the text budget cut
-// a part of kind k off.
+// a part of kind k off, worded as every go-fast library words it.
 func textCutMessage(k gofastcore.PartKind) string {
-	return "the limit on the amount of text was reached; the " + k.String() + " is cut off there"
+	return gofastcore.TextLimitMessage("the " + k.String() + " is cut off there")
 }
 
 // count says n of a thing: "1 image", "2 images".

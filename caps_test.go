@@ -500,7 +500,7 @@ func TestEPUBChildDecodeBudget(t *testing.T) {
 		return (&Extractor{Format: "html"}).Extract(ctx, r, size, o)
 	}
 	doc := extractEPUB(t, b, &gofastcore.Options{Child: child, Limits: gofastcore.Limits{MaxDecodedBytes: 20000}})
-	if w := warnings(doc, gofastcore.WarnLimitExceeded); len(w) != 1 || w[0] != "0: the limit on decoded bytes was reached; 1 embedded document was not read" {
+	if w := warnings(doc, gofastcore.WarnLimitExceeded); len(w) != 1 || w[0] != "0: the limit on decoded bytes (Limits.MaxDecodedBytes) was reached; 1 embedded document was not read" {
 		t.Errorf("%q", w)
 	}
 	doc = extractEPUB(t, b, &gofastcore.Options{Child: child})
@@ -578,11 +578,11 @@ func TestEPUBChapterCutAndName(t *testing.T) {
 	p := doc.Parts[0]
 	var text []string
 	for _, w := range p.Warnings {
-		if w.Code == gofastcore.WarnLimitExceeded && strings.HasPrefix(w.Message, "the limit on the amount of text") {
+		if w.Code == gofastcore.WarnLimitExceeded && strings.HasPrefix(w.Message, "the limit on text") {
 			text = append(text, w.Message)
 		}
 	}
-	if p.Name != "" || len(text) != 1 || text[0] != "the limit on the amount of text was reached; the chapter is cut off there; the chapter's name was left out too" {
+	if p.Name != "" || len(text) != 1 || text[0] != "the limit on text (Limits.MaxTextBytes) was reached; the chapter is cut off there; the chapter's name was left out too" {
 		t.Errorf("name %q, %q", p.Name, text)
 	}
 }
@@ -596,7 +596,7 @@ func TestDataImageDecodeBudget(t *testing.T) {
 		doc := extract(t, page, &gofastcore.Options{Images: mode, Limits: gofastcore.Limits{MaxDecodedBytes: int64(len(page) + 100)}})
 		p := doc.Parts[0]
 		w := warnings(doc, gofastcore.WarnLimitExceeded)
-		if len(w) != 1 || w[0] != "1: the limit on decoded bytes was reached; 1 data: image was not decoded and has no ID or data" {
+		if len(w) != 1 || w[0] != "1: the limit on decoded bytes (Limits.MaxDecodedBytes) was reached; 1 data: image was not decoded and has no ID or data" {
 			t.Errorf("mode %v: %q", mode, w)
 		}
 		if u := warnings(doc, gofastcore.WarnImageUnsupportedEncoding); mode == gofastcore.ImagesData && (len(u) != 1 || !strings.Contains(u[0], "1 images could not be decoded")) {
@@ -618,7 +618,7 @@ func TestDataImageDecodeBudget(t *testing.T) {
 func TestNameLeftOut(t *testing.T) {
 	p := gofastcore.Part{Kind: gofastcore.PartChapter, Number: 1}
 	nameLeftOut(&p, true)
-	if len(p.Warnings) != 1 || !strings.Contains(p.Warnings[0].Message, "at the chapter's name") {
+	if len(p.Warnings) != 1 || !strings.Contains(p.Warnings[0].Message, "the chapter's name was left out") {
 		t.Errorf("without the cut warning: %+v", p.Warnings)
 	}
 	p = gofastcore.Part{Kind: gofastcore.PartChapter, Number: 1}

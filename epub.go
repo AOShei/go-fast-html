@@ -178,7 +178,7 @@ func (e *Extractor) epub(ctx context.Context, doc *gofastcore.Document, src []by
 		}
 		if !text.Take(len(title)) {
 			doc.Warn(gofastcore.SeverityError, gofastcore.WarnLimitExceeded,
-				"the limit on the amount of text was reached in the table of contents; the rest of the publication was not read")
+				gofastcore.TextLimitMessage("the table of contents is cut off there, and the rest of the publication was not read"))
 			t.finish(doc)
 			if len(doc.Parts) == 0 {
 				doc.Parts = append(doc.Parts, emptyChapter())
@@ -259,7 +259,7 @@ func (e *Extractor) epub(ctx context.Context, doc *gofastcore.Document, src []by
 			nameLeftOut(&part, textWarned)
 		case text.Spent() && !textWarned:
 			part.Warn(gofastcore.SeverityError, gofastcore.WarnLimitExceeded,
-				"the limit on the amount of text was reached in the chapter")
+				gofastcore.TextLimitMessage("the chapter is cut off there"))
 		}
 		part.Finish()
 		doc.Parts = append(doc.Parts, part)
@@ -272,7 +272,7 @@ func (e *Extractor) epub(ctx context.Context, doc *gofastcore.Document, src []by
 				return fmt.Sprintf("the %d chapters after it", left)
 			}); len(rest) > 0 {
 				doc.Warn(gofastcore.SeverityError, gofastcore.WarnLimitExceeded,
-					fmt.Sprintf("the limit on the amount of text was reached in chapter %d; %s", n, notRead(rest)))
+					gofastcore.TextLimitMessage(fmt.Sprintf("in chapter %d; %s", n, notRead(rest))))
 			}
 			break
 		}
@@ -319,7 +319,7 @@ func nameLeftOut(part *gofastcore.Part, textWarned bool) {
 		}
 	}
 	part.Warn(gofastcore.SeverityError, gofastcore.WarnLimitExceeded,
-		"the limit on the amount of text was reached at the chapter's name; it was left out")
+		gofastcore.TextLimitMessage("the chapter's name was left out"))
 }
 
 // unreadItem is a thing not read, for notRead.
@@ -407,7 +407,7 @@ func tocLimit(doc *gofastcore.Document, what string, err error) {
 			fmt.Sprintf("the %s is larger than %d MiB and was not read; the outline has no entries from it", what, epub.MaxXML>>20))
 	case errors.Is(err, epub.ErrBudget):
 		doc.Warn(gofastcore.SeverityError, gofastcore.WarnLimitExceeded,
-			fmt.Sprintf("the limit on decoded bytes was reached at the %s, which was not read; the outline has no entries from it", what))
+			gofastcore.DecodeLimitMessage(fmt.Sprintf("the %s was not read, and the outline has no entries from it", what)))
 	}
 }
 
@@ -425,13 +425,13 @@ func (e *Extractor) chapter(ctx context.Context, a *epub.Archive, pkg *epub.Pack
 	b, err := a.Read(it.Path, decode, -1)
 	if err != nil {
 		if errors.Is(err, epub.ErrBudget) {
-			part.Warn(gofastcore.SeverityError, gofastcore.WarnLimitExceeded, "the limit on decoded bytes was reached; the chapter was not read")
+			part.Warn(gofastcore.SeverityError, gofastcore.WarnLimitExceeded, gofastcore.DecodeLimitMessage("the chapter was not read"))
 		} else {
 			part.Warn(gofastcore.SeverityError, gofastcore.WarnPartFailed, "the chapter could not be read from the archive")
 		}
 		return false, nil
 	}
-	overBudget := 0 // images whose data passed the limit on decoded bytes
+	overBudget := 0 // images whose data passed the decode budget
 	encImages := 0  // images encryption.xml lists, whose data is not read
 	pc := pageConfig{opts: opts, text: text, decode: decode, chapter: true,
 		xhtml: it.MediaType != "text/html",
@@ -469,7 +469,7 @@ func (e *Extractor) chapter(ctx context.Context, a *epub.Archive, pkg *epub.Pack
 	}
 	if overBudget > 0 {
 		part.Warn(gofastcore.SeverityError, gofastcore.WarnLimitExceeded,
-			"the limit on decoded bytes was reached; "+count(overBudget, "image has", "images have")+" no data")
+			gofastcore.DecodeLimitMessage(count(overBudget, "image has", "images have")+" no data"))
 	}
 	if encImages > 0 {
 		part.Warn(gofastcore.SeverityError, WarnEncrypted,
@@ -597,7 +597,7 @@ items:
 			}
 		default:
 			if strings.Contains(mt, "javascript") || strings.Contains(mt, "ecmascript") {
-				t.active++
+				t.active[blocks.ActFile]++
 			}
 			if err := ctx.Err(); err != nil {
 				return
@@ -637,7 +637,7 @@ items:
 	}
 	if overBudget > 0 {
 		stored.Warn(gofastcore.SeverityError, gofastcore.WarnLimitExceeded,
-			"the limit on decoded bytes was reached; "+count(overBudget, "image has", "images have")+" no data")
+			gofastcore.DecodeLimitMessage(count(overBudget, "image has", "images have")+" no data"))
 	}
 	if encrypted > 0 {
 		stored.Warn(gofastcore.SeverityError, WarnEncrypted,
@@ -649,12 +649,12 @@ items:
 	}
 	if childOverBudget > 0 {
 		doc.Warn(gofastcore.SeverityError, gofastcore.WarnLimitExceeded,
-			"the limit on decoded bytes was reached; "+count(childOverBudget, "embedded document was", "embedded documents were")+" not read")
+			gofastcore.DecodeLimitMessage(count(childOverBudget, "embedded document was", "embedded documents were")+" not read"))
 	}
 	if cutAt >= 0 {
 		images, docs := manifestLeft(a, pkg, opts, shown, navPath, ncxPath, cutAt)
 		if len(stored.Blocks) > 0 {
-			stored.Warn(gofastcore.SeverityError, gofastcore.WarnLimitExceeded, "the limit on the amount of text was reached; the stored part is cut off there")
+			stored.Warn(gofastcore.SeverityError, gofastcore.WarnLimitExceeded, gofastcore.TextLimitMessage("the stored part is cut off there"))
 		}
 		var left []unreadItem
 		if images > 0 {
@@ -664,7 +664,7 @@ items:
 			left = append(left, unreadItem{count(docs, "embedded document", "embedded documents"), docs > 1})
 		}
 		doc.Warn(gofastcore.SeverityError, gofastcore.WarnLimitExceeded,
-			"the limit on the amount of text was reached in the manifest's items besides the chapters; "+notRead(left))
+			gofastcore.TextLimitMessage("in the manifest's items besides the chapters; "+notRead(left)))
 	}
 	if len(stored.Blocks) > 0 {
 		stored.Finish()
