@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"strings"
 	"unicode/utf8"
 
 	"github.com/AOShei/go-fast-core"
@@ -104,6 +105,17 @@ func (e *Extractor) dataText(ctx context.Context, doc *gofastcore.Document, src 
 		if s.spent {
 			part.Warn(gofastcore.SeverityError, gofastcore.WarnLimitExceeded,
 				textCutMessage(part.Kind)+" ("+count(dataLinesFrom(decoded, s.notRead()), "line", "lines")+" not read)")
+		}
+		if s.rawLines > 0 {
+			// The lines are kept as written: nothing is left out, and
+			// the message says where they are.
+			paths := strings.Join(s.rawPaths, ", ")
+			if more := s.rawLines - len(s.rawPaths); more > 0 {
+				paths += fmt.Sprintf(" and %d more", more)
+			}
+			part.Warn(gofastcore.SeverityInfo, gofastcore.WarnInputRepaired,
+				count(s.rawLines, "line is", "lines are")+" not JSON and "+map[bool]string{true: "is", false: "are"}[s.rawLines == 1]+
+					" kept as written, a code block each ("+paths+")")
 		}
 		if s.controls > 0 {
 			part.Warn(gofastcore.SeverityInfo, gofastcore.WarnTextControlCharactersRemoved, controlsMessage(s.controls, "the text"))

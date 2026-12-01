@@ -227,6 +227,10 @@ type dSplitter struct {
 	// cellSlab holds the cells of records kept among a container's
 	// members until it is known whether they are in a run.
 	cellSlab []dCell
+	// rawLines counts the lines of JSON Lines that are not JSON (not for
+	// their nesting), rawPaths the paths of the first eight.
+	rawLines int
+	rawPaths []string
 	// rowHint is the number of values of JSON Lines, room for the rows
 	// of a run among them; 0 once used, or for other input.
 	rowHint int

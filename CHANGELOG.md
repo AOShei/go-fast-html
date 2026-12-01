@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- **JSON Lines: lines that are not JSON are counted** (audit H8): they
+  were code blocks as written with nothing said; they are now counted
+  in one `input.repaired` (info: they are kept, as written) with their
+  paths, the first eight (`2 lines are not JSON and are kept as written,
+  a code block each ([1], [3])`), as CSV and notebooks report their
+  damage. No JSON Lines file of the corpus has such a line.
 - **Notebook cells are located** (audit H7): every block of a cell has
   `Loc.Offset` and `Loc.Length`, the cell's JSON in the input, in every
   version, where a notebook before version 4.5 (no cell ids) gave its
