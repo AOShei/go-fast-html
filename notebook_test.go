@@ -454,3 +454,27 @@ func TestNotebookLinear(t *testing.T) {
 		}
 	}
 }
+
+// TestNotebookCellLocations: every block of a cell is located at the
+// cell's JSON in the input, from its { to its }, in every version (a
+// cell's id, from version 4.5, is its anchor besides), after a byte order
+// mark too.
+func TestNotebookCellLocations(t *testing.T) {
+	v4 := "\xEF\xBB\xBF" + `{"nbformat": 4, "nbformat_minor": 2, "metadata": {}, "cells": [` +
+		`{"cell_type": "markdown", "metadata": {}, "source": ["# Title\n", "Text."]}, ` +
+		`{"cell_type": "code", "metadata": {}, "source": "x = 1", "outputs": [], "execution_count": null}]}`
+	v3 := `{"nbformat": 3, "nbformat_minor": 0, "metadata": {}, "worksheets": [{"metadata": {}, "cells": [` +
+		`{"cell_type": "heading", "level": 1, "source": "Head"}, {"cell_type": "code", "input": "y = 2", "language": "python", "outputs": []}]}]}`
+	for name, src := range map[string]string{"v4": v4, "v3": v3} {
+		doc := extractAs(t, "ipynb", src, nil)
+		if len(doc.Parts[0].Blocks) < 2 {
+			t.Fatalf("%s: %d blocks", name, len(doc.Parts[0].Blocks))
+		}
+		for _, b := range doc.Parts[0].Blocks {
+			at := src[b.Loc.Offset : b.Loc.Offset+b.Loc.Length]
+			if !strings.HasPrefix(at, `{"cell_type"`) || !strings.HasSuffix(at, "}") || strings.Contains(at[1:], `{"cell_type"`) {
+				t.Errorf("%s: block %q at %q", name, b.Text, at)
+			}
+		}
+	}
+}

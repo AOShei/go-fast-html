@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- **Notebook cells are located** (audit H7): every block of a cell has
+  `Loc.Offset` and `Loc.Length`, the cell's JSON in the input, in every
+  version, where a notebook before version 4.5 (no cell ids) gave its
+  blocks no location at all. A cell's id stays its anchor. The public
+  corpus has no notebook.
 - **MathML** (audit H6). A formula with a TeX annotation (as Wikipedia
   and many converters write it) gives its TeX: a `formula` block
   (notation `latex`) when displayed as a block, the TeX in the line
