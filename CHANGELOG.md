@@ -2,6 +2,47 @@
 
 ## Unreleased
 
+- **YAML makes a string of a scalar only when it is used; a block's
+  path and text are one allocation.** The main reading of a YAML file
+  made a string of every scalar, though only keys and the cells of
+  records use one. `internal/yaml` now marks a scalar whose value is
+  its text as written (`Event.Verbatim`: a plain scalar on one line, a
+  quoted one with no escape and no line break) and, with
+  `Parser.VerbatimValues`, makes no string of it (`Event.ValueAt` says
+  where it is); a plain scalar with white space inside its line is now
+  read without the buffer it was copied into. Such a key is compared,
+  looked up and written into paths as its bytes; such a cell is made
+  when a row is. A code block's path (`Loc.Anchor`) and its text are
+  now made one string, of which both are slices (a path that is a
+  string already, a top-level key, is used as it is). Blocks are
+  neither merged nor split: one per member, as before. The output is
+  the same, byte for byte (JSON with spans, Markdown and text, without
+  spans and at 9 text budgets, over the shared corpus's JSON, JSON
+  Lines, YAML and Markdown with front matter, the fixtures and the perf
+  round's synthetic and edge sets). Measured with the in-process
+  instruction counter (one worker, the library only), best of 7 rounds
+  against the code before, instructions / bytes allocated /
+  allocations:
+  - YAML: the corpus's 60 files -3.5% / -10.3% / -73.0%; 15,000
+    commented entries of nested mappings and sequences -3.9% / -6.5% /
+    -72.7%; a sequence of 30,000 records -2.2% / -0.9% / -83.3%; 60,000
+    scalars -4.1% / -2.5% / -40.0%.
+  - JSON: the corpus's 91 files -1.1% / (varies) / -2.4%; a top-level
+    object of 20,000 nested members -0.5% / -0.5% / -25.0%; 100,000
+    scalar members +0.3% / 0.0% / -25.0%; an array of 30,000 objects
+    0.0% / -0.4% / -25.0%; 50,000 records as an array +0.4% / 0.0% /
+    0.0%.
+  - JSON Lines: the corpus's 22 files -0.5% / -4.9% / -5.9%; 50,000
+    lines of varying keys +0.6% / -0.3% / -3.0%; 50,000 records +0.9% /
+    0.0% / 0.0% (a table: neither change applies to it).
+  - CSV and TSV, Markdown with front matter: within the noise.
+  Instructions vary by up to 1% between identical runs on this shared
+  machine, bytes allocated by several % (pools). The JSON figures
+  include the end of an alignment no-op the previous change made the
+  compiler place in the scan of a code block (one instruction a byte).
+  A document's `Loc.Anchor` and `Text` now share memory: a caller that
+  keeps only the anchors of a document keeps its texts too.
+
 - **A JSON or YAML code block cut by the text budget is located where
   its text is.** Making a code block's text wrote it over the input when
   the input had carriage returns or control characters: `"a\r\nb\r\nc"`

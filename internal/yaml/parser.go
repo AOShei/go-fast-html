@@ -280,7 +280,7 @@ func (p *Parser) node(block, indentless bool) (Event, error) {
 		ev.Kind = SequenceStart
 	case t.kind == tokScalar:
 		p.pop()
-		ev.Kind, ev.End, ev.Value, ev.Style = Scalar, t.end.pos, t.value, t.style
+		ev.Kind, ev.End, ev.Value, ev.Style, ev.Verbatim = Scalar, t.end.pos, t.value, t.style, t.verbatim
 		p.s.next()
 		return ev, nil
 	case t.kind == tokFlowSequenceStart:

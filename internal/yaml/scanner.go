@@ -41,6 +41,7 @@ type token struct {
 	style      ScalarStyle
 	start, end mark
 	value      string // scalar value, anchor or alias name, tag suffix, directive version or tag prefix
+	verbatim   bool   // a scalar whose value is its text as written (Event.Verbatim)
 	handle     string // tag handle, %TAG handle
 	level      int    // tokPending: the flow level of the simple key that reserved it
 }
@@ -69,6 +70,7 @@ const maxFlowKeyBytes = 64 << 10
 type scanner struct {
 	src             []byte
 	noValues        bool // scalars' values are not made (Parser.SkipValues)
+	noVerbatim      bool // verbatim scalars' values are not made (Parser.VerbatimValues)
 	pos, line, col  int
 	maxDepth        int
 	tokens          []token
@@ -925,8 +927,11 @@ outer:
 			if s.flowLevel > 0 && isFlowInd(c) {
 				break
 			}
-			if leading || len(ws) > 0 {
+			if leading || len(ws) > 0 && !simple {
 				if simple {
+					// After a line break the value is folded: no
+					// longer the text as written. White space in a
+					// line is, and is kept in it.
 					b = append(b, s.src[start.pos:end.pos]...)
 					simple = false
 				}
@@ -953,6 +958,7 @@ outer:
 		if !s.isBlank(0) && !s.isBreak(0) {
 			break
 		}
+		ws = ws[:0] // white space kept in a verbatim value is not copied
 		for s.isBlank(0) || s.isBreak(0) {
 			if s.isBlank(0) {
 				if leading && s.col < indent && s.at(0) == '\t' {
@@ -984,13 +990,14 @@ outer:
 		return
 	}
 	var v string
-	if simple {
+	switch {
+	case simple && !s.noVerbatim:
 		v = s.value(s.src[start.pos:end.pos])
-	} else {
+	case !simple:
 		v = s.value(b)
 	}
 	s.buf = b
-	s.add(token{kind: tokScalar, style: Plain, start: start, end: end, value: v})
+	s.add(token{kind: tokScalar, style: Plain, start: start, end: end, value: v, verbatim: simple})
 }
 
 var escapes = [256]rune{
@@ -1016,6 +1023,7 @@ func (s *scanner) fetchQuoted(single bool) {
 	s.skip()
 	b := s.buf[:0]
 	ws, lb, tb := s.ws[:0], s.lb[:0], s.tb[:0]
+	verbatim := true // no escape and no line break: the value is the text in the quotes
 	for {
 		if s.docMarker() {
 			s.fail(s.here(), "found unexpected document indicator in a quoted scalar")
@@ -1029,6 +1037,7 @@ func (s *scanner) fetchQuoted(single bool) {
 		for !s.isBlankz(0) {
 			c := s.src[s.pos]
 			if single && c == '\'' && s.at(1) == '\'' {
+				verbatim = false
 				b = append(b, '\'')
 				s.pos += 2
 				s.col += 2
@@ -1036,6 +1045,9 @@ func (s *scanner) fetchQuoted(single bool) {
 			}
 			if c == q {
 				break
+			}
+			if !single && c == '\\' {
+				verbatim = false
 			}
 			if !single && c == '\\' && s.isBreak(1) {
 				s.skip()
@@ -1114,6 +1126,7 @@ func (s *scanner) fetchQuoted(single bool) {
 				}
 				s.skipBreak()
 				broke = true
+				verbatim = false
 				spaces, tabbed = 0, false
 			}
 		}
@@ -1137,7 +1150,11 @@ func (s *scanner) fetchQuoted(single bool) {
 	if single {
 		st = SingleQuoted
 	}
-	s.add(token{kind: tokScalar, style: st, start: start, end: s.here(), value: s.value(b)})
+	var v string
+	if !verbatim || !s.noVerbatim {
+		v = s.value(b)
+	}
+	s.add(token{kind: tokScalar, style: st, start: start, end: s.here(), value: v, verbatim: verbatim})
 }
 
 func (s *scanner) fetchBlockScalar(literal bool) {

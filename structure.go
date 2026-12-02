@@ -52,11 +52,12 @@ const (
 )
 
 // keyRef is a member's key: s when the reader decoded it, else the span
-// of a JSON string to decode.
+// of a JSON string to decode, or (text) of the key's text as written.
 type keyRef struct {
 	start, end int
 	s          string
 	set        bool // s holds the key
+	text       bool // the input from start to end is the key (YAML)
 }
 
 // dEvent is one event.
@@ -438,11 +439,15 @@ func (s *dSplitter) distinctKeys(cells []dCell) bool {
 	return true
 }
 
-// keyRaw returns a JSON key's bytes between its quotes when they are its
-// text (no escape in them), so that it is compared and looked up without
-// being decoded into a string; nil otherwise (a key with escapes, a YAML
-// key, which has its text already).
+// keyRaw returns a key's bytes when they are its text, so that it is
+// compared and looked up without being made a string: a YAML key as
+// written (keyRef.text), a JSON key between its quotes when it has no
+// escape in them; nil otherwise (a key with escapes, a key the reader
+// made a string).
 func (s *dSplitter) keyRaw(k keyRef) []byte {
+	if k.text {
+		return s.src[k.start:k.end:k.end]
+	}
 	if k.set || k.end-k.start < 2 {
 		return nil
 	}
@@ -455,11 +460,16 @@ func (s *dSplitter) keyRaw(k keyRef) []byte {
 
 // keyEq reports whether two keys have the same text.
 func (s *dSplitter) keyEq(a, b keyRef) bool {
-	if ra, rb := s.keyRaw(a), s.keyRaw(b); ra != nil && rb != nil {
+	ra, rb := s.keyRaw(a), s.keyRaw(b)
+	switch {
+	case ra != nil && rb != nil:
 		return bytes.Equal(ra, rb)
-	}
-	if a.set && b.set {
+	case a.set && b.set:
 		return a.s == b.s
+	case ra != nil && b.set:
+		return string(ra) == b.s
+	case a.set && rb != nil:
+		return a.s == string(rb)
 	}
 	return s.keyText(a) == s.keyText(b)
 }
@@ -713,10 +723,15 @@ func (s *dSplitter) emit(p *dFrame, first, last dUnit) {
 		return
 	}
 	anchor, pathEnd := "", ""
+	var anchorB []byte // the path, when it is to be made with the text
 	if p != nil {
-		anchor = s.path(p, first)
 		if first.start != last.start || first.index != last.index {
 			pathEnd = s.path(p, last)
+		}
+		if ha == "" {
+			anchor, anchorB = s.pathBytes(p, first)
+		} else {
+			anchor = s.path(p, first)
 		}
 	}
 	if ha != "" {
@@ -725,12 +740,24 @@ func (s *dSplitter) emit(p *dFrame, first, last dUnit) {
 		}
 		anchor = ha
 	}
-	s.block(start, end, anchor, pathEnd)
+	s.blockAt(start, end, anchor, anchorB, pathEnd)
 }
 
 // block makes a code block of the text from start to end.
 func (s *dSplitter) block(start, end int, anchor, pathEnd string) {
-	text := s.clean(s.src[start:end])
+	s.blockAt(start, end, anchor, nil, pathEnd)
+}
+
+// blockAt is block, the path given as anchorB when it is not a string
+// yet: the path and the text are made one string.
+func (s *dSplitter) blockAt(start, end int, anchor string, anchorB []byte, pathEnd string) {
+	var text string
+	if len(anchorB) > 0 {
+		all := cleanCodeAfter(anchorB, s.src[start:end], &s.controls)
+		anchor, text = all[:len(anchorB)], all[len(anchorB):]
+	} else {
+		text = s.clean(s.src[start:end])
+	}
 	if strings.TrimSpace(text) == "" {
 		s.lastEnd = end // nothing but control characters and white space
 		return
@@ -1356,7 +1383,11 @@ func (s *dSplitter) clean(b []byte) string { return cleanCode(b, &s.controls) }
 // cleanCode returns text as a code block holds it: line ends made "\n",
 // control characters other than tab dropped (counted in *controls), line
 // ends at its end left out.
-func cleanCode(b []byte, controls *int) string {
+func cleanCode(b []byte, controls *int) string { return cleanCodeAfter(nil, b, controls) }
+
+// cleanCodeAfter returns prefix followed by the text cleanCode makes of
+// b, in one string: a block's path and its text are one allocation.
+func cleanCodeAfter(prefix, b []byte, controls *int) string {
 	if codeAsIs(b) {
 		// No carriage return and no control character: the text is b, but
 		// for the line ends at its end, made a string once.
@@ -1364,20 +1395,28 @@ func cleanCode(b []byte, controls *int) string {
 		for end > 0 && b[end-1] == '\n' {
 			end--
 		}
-		return string(b[:end])
+		if len(prefix) == 0 {
+			return string(b[:end])
+		}
+		var out strings.Builder
+		out.Grow(len(prefix) + end)
+		out.Write(prefix)
+		out.Write(b[:end])
+		return out.String()
 	}
-	return cleanLines(b, controls)
+	return cleanLines(prefix, b, controls)
 }
 
-// cleanLines returns b with its line ends made "\n" and its control
+// cleanLines returns prefix followed by b with its line ends made "\n" and its control
 // characters other than tab dropped (counted in *controls), line ends at
 // its end left out. The text is made in memory of its own: b is the
 // input, which the locations of the blocks are found in, and is never
 // written. What is between the line ends and control characters is
 // copied as it is.
-func cleanLines(b []byte, controls *int) string {
+func cleanLines(prefix, b []byte, controls *int) string {
 	var out strings.Builder
-	out.Grow(len(b))
+	out.Grow(len(prefix) + len(b))
+	out.Write(prefix)
 	from := 0
 	for i := 0; i < len(b); {
 		c := b[i]
@@ -1407,7 +1446,8 @@ func cleanLines(b []byte, controls *int) string {
 		from = i
 	}
 	out.Write(b[from:])
-	return strings.TrimRight(out.String(), "\n")
+	all := out.String()
+	return all[:len(prefix)+len(strings.TrimRight(all[len(prefix):], "\n"))]
 }
 
 // controlLen returns the length of the control character at b[i] that
@@ -1506,12 +1546,23 @@ const maxPath = 1024
 // path returns the path of u, a member of p; empty when it is longer than
 // maxPath.
 func (s *dSplitter) path(p *dFrame, u dUnit) string {
+	path, b := s.pathBytes(p, u)
+	if b != nil {
+		path = string(b)
+	}
+	return path
+}
+
+// pathBytes returns the path of u, a member of p, as path does, but
+// made a string only when it is one already (a key the reader made):
+// else its bytes, in s.pathBuf until the next path is made.
+func (s *dSplitter) pathBytes(p *dFrame, u dUnit) (string, []byte) {
 	fp := s.framePath(p)
 	if p.pathLong {
-		return ""
+		return "", nil
 	}
-	path, _ := s.joinPath(fp, p, u)
-	return path
+	path, b, _ := s.joinPathBytes(fp, p, u)
+	return path, b
 }
 
 // framePath returns the path of the open container f; empty, and
@@ -1546,19 +1597,29 @@ func (s *dSplitter) framePath(f *dFrame) string {
 // and the path empty, when it is longer than maxPath. The path is made in
 // s.pathBuf and copied once.
 func (s *dSplitter) joinPath(fp string, p *dFrame, u dUnit) (path string, ok bool) {
+	path, b, ok := s.joinPathBytes(fp, p, u)
+	if b != nil {
+		path = string(b)
+	}
+	return path, ok
+}
+
+// joinPathBytes is joinPath, but for a path that is not a string the
+// reader made it returns its bytes, in s.pathBuf, not a string.
+func (s *dSplitter) joinPathBytes(fp string, p *dFrame, u dUnit) (path string, b []byte, ok bool) {
 	if fp == "" && p.obj && u.hasKey && u.key.set && plainKey(u.key.s) {
 		// A key the reader made a string, alone: the path is that string.
 		if len(u.key.s) > maxPath {
-			return "", false
+			return "", nil, false
 		}
-		return u.key.s, true
+		return u.key.s, nil, true
 	}
-	b, ok := s.appendSegment(append(s.pathBuf[:0], fp...), p, u, fp == "")
+	b, ok = s.appendSegment(append(s.pathBuf[:0], fp...), p, u, fp == "")
 	s.pathBuf = b
 	if !ok || len(b) > maxPath {
-		return "", false
+		return "", nil, false
 	}
-	return string(b), true
+	return "", b, true
 }
 
 // appendSegment appends u's step in a path to b: key (.key after another
