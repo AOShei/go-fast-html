@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## v0.9.1 (2026-12-02)
 
 - **The command's message for an embedded file it does not read names
   `gofast`**: such a file is listed with `child.unsupported`, and the
