@@ -142,10 +142,26 @@
   corpus's JSON and JSON Lines -8.0%, members.json -2.3%, many small
   members -1.8%, YAML -0.1% to -0.3%, CSV and TSV -0.7%. Bytes allocated:
   -28% to -71% on JSON, JSON Lines and CSV/TSV, -40% on doc.yaml, -5.5%
-  on the dev YAML. Against v0.8.6, before the change of rule, records and
-  JSON Lines now take 11 to 13% fewer instructions; a file of many small
-  members still takes about 60% more, the cost of a block (and of its
-  `Attrs` map) for each member, which the rule asks for.
+  on the dev YAML. Against v0.8.6, before the change of rule (measured
+  again on 2026-12-02: the library only, `Extract` on the calling thread,
+  user-space instructions, best of rounds, the JSON writing not counted;
+  v0.8.6 on its own core, v0.1.31, and on v0.2.2 alike; the collector on
+  or off alike), it depends on what the arrays hold. Where they hold
+  records (objects of scalars only), which runs make into tables, it
+  takes fewer instructions: 50,000 records as a JSON array -13.0%, as
+  JSON Lines -12.4%, with keys that vary and one line in seven holding
+  a nested value -10.8%, two-key records -9.5%,
+  twenty-key records -17.7%, records with long text -19.6%. Where the
+  objects hold a nested value (an array, an object), they are not
+  records: each is a block of its own, as the rule asks, and it takes
+  more: objects with one array among their values +17.5% (JSON array)
+  and +22.9% (JSON Lines), records and non-records alternating +35.9%.
+  A file of many small top-level members takes about 60% more (+61.3%),
+  the cost of a block (and of its `Attrs` map) for each member. The
+  second benchmark of 2026-12-01 found records and JSON Lines +11 to
+  +14% (library only); its sets are not these, and the shapes above show
+  how the sign follows what the objects hold. (This entry said "11 to
+  13% fewer" without saying it held for objects of scalars only.)
 - **Dead code and a run's output removed** (audit H12): `Caps.Any` in
   `internal/dom`, never called; `bench/run.log`, the log of one benchmark
   run, which the bench README and `comparison.md` now say is kept with
