@@ -36,6 +36,9 @@ func brief(b gofastcore.Block) string {
 	if b.Loc.Anchor != "" {
 		s += " #" + b.Loc.Anchor
 	}
+	if b.Language != "" {
+		s += " (" + b.Language + ")"
+	}
 	var ks []string
 	for k, v := range b.Attrs {
 		ks = append(ks, k+"="+v)
@@ -230,7 +233,7 @@ func TestVTTHeaderAndStored(t *testing.T) {
 	if len(doc.Parts) != 2 || doc.Parts[1].Kind != gofastcore.PartStored {
 		t.Fatalf("parts: %d", len(doc.Parts))
 	}
-	if got := brief(doc.Parts[1].Blocks[0]); got != `code "::cue(b) { color: blue }" @99+30 {language=css stored=stylesheet}` {
+	if got := brief(doc.Parts[1].Blocks[0]); got != `code "::cue(b) { color: blue }" @99+30 (css) {stored=stylesheet}` {
 		t.Errorf("stored: %s", got)
 	}
 	// With Options.Parts the stored part is left out.

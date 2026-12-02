@@ -145,7 +145,7 @@ func TestPage(t *testing.T) {
 		if b.Kind.String() == "table" && b.Table.HeaderRows != 1 {
 			t.Errorf("header rows %d", b.Table.HeaderRows)
 		}
-		if b.Kind.String() == "code" && b.Attrs["language"] == "sql" && b.Display != 0 {
+		if b.Kind.String() == "code" && b.Language == "sql" && b.Display != 0 {
 			t.Error("pre has a display reason")
 		}
 	}

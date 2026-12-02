@@ -765,10 +765,7 @@ func (w *walker) code(n *dom.Node, lang string) {
 		return
 	}
 	blk := gofastcore.Block{Kind: gofastcore.KindCode, Text: text, Display: display, Spans: spans,
-		Loc: w.loc(n.Start, n.End, w.anchorOf(n))}
-	if lang != "" {
-		blk.Attrs = map[string]string{gofastcore.AttrLanguage: lang}
-	}
+		Loc: w.loc(n.Start, n.End, w.anchorOf(n)), Language: lang}
 	if w.cell > 0 {
 		w.pending = append(w.pending, blk)
 		return
@@ -802,10 +799,7 @@ func (w *walker) storedCode(n *dom.Node, lang, stored string) {
 		return
 	}
 	blk := gofastcore.Block{Kind: gofastcore.KindCode, Text: text,
-		Loc: w.loc(n.Start, n.End, w.anchorOf(n)), Attrs: map[string]string{gofastcore.AttrStored: stored}}
-	if lang != "" {
-		blk.Attrs[gofastcore.AttrLanguage] = lang
-	}
+		Loc: w.loc(n.Start, n.End, w.anchorOf(n)), Language: lang, Attrs: map[string]string{gofastcore.AttrStored: stored}}
 	w.store(blk)
 }
 

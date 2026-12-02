@@ -154,7 +154,7 @@ func TestActiveAndMeta(t *testing.T) {
 		t.Errorf("meta %+v", r.Meta)
 	}
 	last := r.Stored[len(r.Stored)-1]
-	if last.Kind != gofastcore.KindCode || last.Attrs[gofastcore.AttrLanguage] != "json" || last.Display != 0 ||
+	if last.Kind != gofastcore.KindCode || last.Language != "json" || last.Display != 0 ||
 		last.Attrs[gofastcore.AttrStored] != gofastcore.StoredStructuredData {
 		t.Errorf("json script %+v", last)
 	}

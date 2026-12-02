@@ -19,7 +19,7 @@ func TestFrontMatterYAML(t *testing.T) {
 		t.Errorf("metadata: %+v", md)
 	}
 	b := doc.Parts[0].Blocks
-	if len(b) != 3 || b[0].Kind != gofastcore.KindCode || b[0].Attrs[AttrFrontMatter] != "yaml" || b[0].Attrs[gofastcore.AttrLanguage] != "yaml" ||
+	if len(b) != 3 || b[0].Kind != gofastcore.KindCode || b[0].Attrs[AttrFrontMatter] != "yaml" || b[0].Language != "yaml" ||
 		!strings.HasPrefix(b[0].Text, "title: Release notes\n") || !strings.HasSuffix(b[0].Text, "  version: \"1.2\"") {
 		t.Fatalf("blocks: %+v", b)
 	}

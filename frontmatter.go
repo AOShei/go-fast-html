@@ -699,6 +699,6 @@ func cutUTF8(s string, n int) string { return strings.TrimSpace(charset.CutUTF8(
 func frontMatterBlock(src []byte, fm frontMatter, source func(int) int64, controls *int) gofastcore.Block {
 	off := source(fm.start)
 	return gofastcore.Block{Kind: gofastcore.KindCode, Text: cleanCode(src[fm.cstart:fm.cend], controls),
-		Attrs: map[string]string{gofastcore.AttrLanguage: fm.lang, AttrFrontMatter: fm.lang},
-		Loc:   gofastcore.Location{Offset: off, Length: source(fm.end) - off}}
+		Language: fm.lang, Attrs: map[string]string{AttrFrontMatter: fm.lang},
+		Loc: gofastcore.Location{Offset: off, Length: source(fm.end) - off}}
 }
