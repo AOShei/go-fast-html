@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+- **The command's message for an embedded file it does not read names
+  `gofast`**: such a file is listed with `child.unsupported`, and the
+  message now ends "the command gofast of github.com/AOShei/go-fast reads
+  embedded files of every go-fast format", as in every go-fast command.
+- **The command reads an embedded `application/xhtml+xml` document as
+  XHTML** (a frame of a saved page, a document an EPUB holds besides its
+  chapters), as go-fast-email's and go-fast-xml's commands do.
 - **`Detect` calls XHTML by its content**: input with no name that says
   its format, which begins with an XML declaration (`<?xml`) and whose
   first element (after comments, processing instructions and a document
