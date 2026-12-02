@@ -399,6 +399,9 @@ func (e *Extractor) extract(ctx context.Context, r io.ReaderAt, size int64, opts
 		// What these keep of the input is copied (TestInputReused), so
 		// its buffer goes to the next input. An EPUB's is not reused.
 		defer releaseInput(src)
+		var free func()
+		src, free = protect(src)
+		defer free()
 	}
 	mime, known := mimeTypes[format]
 	if !known {
@@ -665,6 +668,8 @@ func (e *Extractor) page(ctx context.Context, src []byte, format string, pc page
 		t.charsetCount[label]++
 	}
 	decoded, m, invalid, cut := charset.Decode(src, enc, max(decode.Left(), 0))
+	decoded, free := protect(decoded)
+	defer free()
 	decode.Take(int64(len(decoded)))
 	if invalid > 0 {
 		part.Warn(gofastcore.SeverityWarning, gofastcore.WarnTextUnmappedGlyphs,
@@ -981,6 +986,20 @@ func inputBuffer(size int64) []byte {
 // is given, so that a document still sharing its memory changes at once
 // and in every test, not only when another document happens to reuse it.
 var poisonReleased atomic.Bool
+
+// protectInput, set by the tests, gives a copy of b in memory that
+// faults on a write, and the function that frees it: nothing may write
+// into the text being read, whose bytes the locations of what follows are
+// found in.
+var protectInput func(b []byte) (ro []byte, free func())
+
+// protect gives b as protectInput does, when the tests set it; else b.
+func protect(b []byte) ([]byte, func()) {
+	if protectInput == nil {
+		return b, func() {}
+	}
+	return protectInput(b)
+}
 
 // releaseInput gives a buffer of inputBuffer back: nothing may use it
 // after.

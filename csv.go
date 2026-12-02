@@ -62,6 +62,8 @@ func (e *Extractor) csv(ctx context.Context, doc *gofastcore.Document, src []byt
 		return nil, err
 	}
 	decoded, m, invalid, cut := charset.Decode(src, enc, max(decode.Left(), 0))
+	decoded, free := protect(decoded)
+	defer free()
 	decode.Take(int64(len(decoded)))
 	if invalid > 0 {
 		part.Warn(gofastcore.SeverityWarning, gofastcore.WarnTextUnmappedGlyphs,

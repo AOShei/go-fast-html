@@ -2,6 +2,35 @@
 
 ## Unreleased
 
+- **A JSON or YAML code block cut by the text budget is located where
+  its text is.** Making a code block's text wrote it over the input when
+  the input had carriage returns or control characters: `"a\r\nb\r\nc"`
+  became `"a\nb\nc\nc"`. A block cut by `Limits.MaxTextBytes` then found
+  its cut in those rewritten bytes, so in a file with `\r\n` or `\r`
+  line ends, or with control characters, its `Loc` ended before the end
+  of its text (by about one byte per line kept), and the warning's count
+  of lines not read was counted in the rewritten bytes (it could exceed
+  the lines the file has). The text is now made in memory of its own and
+  the input is never written; the cut is found in the text and its place
+  in the input from it. The block's text is unchanged; its `Loc` and the
+  count are now right. In the tests, on Linux, every input is read from
+  memory that faults on a write. Compared with the code before over the
+  shared corpus (562 files of the formats read here), the fixtures, the
+  perf round's data and 9,835 Common Crawl pages, at 9 text budgets:
+  only 3 JSON files with `\r\n` line ends changed, at 16 budgets, and
+  in each the cut block's `Loc` now gives its text and the count is the
+  lines after it. The fuzz targets found no other write. Measured with
+  the in-process instruction counter (one worker, the library only,
+  best of 7 rounds against the code before), allocations are the same
+  on every set; instructions +1.2% on the corpus's 91 JSON files, +0.7%
+  on its 22 JSON Lines files, +0.4% on its 60 YAML files, within the
+  noise (under 0.3%, or the 1.5% the front matter set varies by) on the
+  Markdown with front matter, the perf round's synthetic and edge sets
+  and 3,000 Common Crawl pages. The JSON, JSON Lines and YAML figures
+  are an alignment no-op the compiler now places inside the unchanged
+  scan for carriage returns and control characters, one instruction per
+  byte of a block; the time is within the noise.
+
 - **Structured data allocates less for each block, row and cell.** One
   block per member stays the rule (go-fast is not a splitter: blocks
   follow the data's structure, never a size); what each block, table
