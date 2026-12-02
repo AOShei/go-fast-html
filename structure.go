@@ -744,16 +744,18 @@ func (s *dSplitter) block(start, end int, anchor, pathEnd string) {
 			s.text.Exhaust()
 			return
 		}
-		raw := s.src[start:end]
+		// The cut is found in the text, and its place in the input
+		// from it: the text's line ends are "\n" and its control
+		// characters are gone, the input's are as written.
 		cut := room
-		for cut > 0 && raw[cut]&0xC0 == 0x80 {
+		for cut > 0 && text[cut]&0xC0 == 0x80 {
 			cut--
 		}
-		if nl := bytes.LastIndexByte(raw[:cut], '\n'); nl > 0 {
+		if nl := strings.LastIndexByte(text[:cut], '\n'); nl > 0 {
 			cut = nl
 		}
-		end = start + cut
-		text = strings.TrimRight(s.clean(raw[:cut]), "\r")
+		end = start + codeLen(s.src[start:end], cut)
+		text = strings.TrimRight(text[:cut], "\n")
 		s.text.Take(gofastcore.BlockCost + len(text))
 		s.text.Exhaust()
 		if strings.TrimSpace(text) == "" {
@@ -1364,19 +1366,89 @@ func cleanCode(b []byte, controls *int) string {
 		}
 		return string(b[:end])
 	}
-	var out []byte
+	return cleanLines(b, controls)
+}
+
+// cleanLines returns b with its line ends made "\n" and its control
+// characters other than tab dropped (counted in *controls), line ends at
+// its end left out. The text is made in memory of its own: b is the
+// input, which the locations of the blocks are found in, and is never
+// written. What is between the line ends and control characters is
+// copied as it is.
+func cleanLines(b []byte, controls *int) string {
+	var out strings.Builder
+	out.Grow(len(b))
+	from := 0
+	for i := 0; i < len(b); {
+		c := b[i]
+		if c >= 0x20 && c != 0x7F && c != 0xC2 || c == '\t' || c == '\n' {
+			i++
+			continue
+		}
+		if c == '\r' {
+			out.Write(b[from:i])
+			if i+1 < len(b) && b[i+1] == '\n' {
+				from, i = i+1, i+2 // "\r\n": the "\n" is kept
+				continue
+			}
+			out.WriteByte('\n')
+			i++
+			from = i
+			continue
+		}
+		n := controlLen(b, i)
+		if n == 0 {
+			i++
+			continue
+		}
+		*controls++
+		out.Write(b[from:i])
+		i += n
+		from = i
+	}
+	out.Write(b[from:])
+	return strings.TrimRight(out.String(), "\n")
+}
+
+// controlLen returns the length of the control character at b[i] that
+// code leaves out (any but tab and line feed; C1 controls are two bytes),
+// or 0.
+func controlLen(b []byte, i int) int {
+	switch c := b[i]; {
+	case c < 0x20 && c != '\t' && c != '\n', c == 0x7F:
+		return 1
+	case c == 0xC2 && i+1 < len(b) && b[i+1] >= 0x80 && b[i+1] <= 0x9F:
+		return 2
+	}
+	return 0
+}
+
+// codeLen returns the length of the start of b that cleanCode makes the
+// first n bytes of its text (n at a character boundary): its line ends
+// "\n" there, its control characters dropped. Control characters right
+// after the n bytes, on their line, are in it.
+func codeLen(b []byte, n int) int {
+	got := 0
 	for pos := 0; pos < len(b); {
 		end, next := lineAt(b, pos)
-		if pos > 0 {
-			out = append(out, '\n')
+		for i := pos; i < end; {
+			if w := controlLen(b[:end], i); w > 0 {
+				i += w
+				continue
+			}
+			if got == n {
+				return i
+			}
+			got++
+			i++
 		}
-		out = dropControls(out, b[pos:end], controls)
-		if out == nil {
-			out = []byte{}
+		if got == n {
+			return end
 		}
+		got++ // the line end, "\n" in the text
 		pos = next
 	}
-	return strings.TrimRight(string(out), "\n")
+	return len(b)
 }
 
 // codeAsIs reports whether b holds no carriage return and no control

@@ -86,6 +86,8 @@ func (e *Extractor) subtitles(ctx context.Context, doc *gofastcore.Document, src
 		decoded, m, invalid, cut = charset.Decode(src, enc, max(decode.Left(), 0))
 		source, encName = m.Source, enc.Enc.String()
 	}
+	decoded, free := protect(decoded)
+	defer free()
 	decode.Take(int64(len(decoded)))
 	if invalid > 0 {
 		part.Warn(gofastcore.SeverityWarning, gofastcore.WarnTextUnmappedGlyphs,

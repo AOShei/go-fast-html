@@ -2,6 +2,28 @@
 
 ## Unreleased
 
+- **A JSON or YAML code block cut by the text budget is located where
+  its text is.** Making a code block's text wrote it over the input when
+  the input had carriage returns or control characters: `"a\r\nb\r\nc"`
+  became `"a\nb\nc\nc"`. A block cut by `Limits.MaxTextBytes` then found
+  its cut in those rewritten bytes, so in a file with `\r\n` or `\r`
+  line ends, or with control characters, its `Loc` ended before the end
+  of its text (by about one byte per line kept), and the warning's count
+  of lines not read was counted in the rewritten bytes (it could exceed
+  the lines the file has). The text is now made in memory of its own and
+  the input is never written; the cut is found in the text and its place
+  in the input from it. The block's text is unchanged; its `Loc` and the
+  count are now right. In the tests, on Linux, every input is read from
+  memory that faults on a write. Compared with the code before over the
+  shared corpus (562 files of the formats read here), the fixtures, the
+  perf round's data and 9,835 Common Crawl pages, at 9 text budgets:
+  only 3 JSON files with `\r\n` line ends changed, at 16 budgets, and
+  in each the cut block's `Loc` now gives its text and the count is the
+  lines after it. Unbounded text costs the same: instructions within
+  the noise on every set but the corpus's JSON (+1.2%, YAML +0.4%), an
+  instruction of alignment padding per byte in the unchanged scan for
+  carriage returns and control characters, not in the time.
+
 - **Structured data allocates less for each block, row and cell.** One
   block per member stays the rule (go-fast is not a splitter: blocks
   follow the data's structure, never a size); what each block, table
