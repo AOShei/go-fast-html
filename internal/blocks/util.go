@@ -608,14 +608,58 @@ func hasControl(s string) bool {
 // verbatimAsIs reports whether buf.add, in verbatim text, would append s
 // as it is: no control character but tab and line feed (no CR, which
 // becomes a line feed), and no C1 control.
+//
+// Scripts and style sheets are long: s is looked at eight bytes at a
+// time, and a byte at a time only in the eight bytes that hold a byte
+// below 0x20 other than tab and line feed, 0x7F, or 0xC2 (the first byte
+// of a C1 control, and of other characters).
 func verbatimAsIs(s string) bool {
-	for i := 0; i < len(s); i++ {
-		c := s[i]
-		if c < 0x20 && c != '\n' && c != '\t' || c == 0x7F || c == 0xC2 && i+1 < len(s) && s[i+1] >= 0x80 && s[i+1] <= 0x9F {
+	for t := s; len(t) >= 8; t = t[8:] {
+		x := uint64(t[0]) | uint64(t[1])<<8 | uint64(t[2])<<16 | uint64(t[3])<<24 |
+			uint64(t[4])<<32 | uint64(t[5])<<40 | uint64(t[6])<<48 | uint64(t[7])<<56
+		// Most words have no byte below 0x20, 0x7F or 0xC2 at all
+		// (hasByteBelow and hasZeroByte are exact about whether there is
+		// one); when one has a byte below 0x20, only tab and line feed are
+		// let pass, byte by byte (zeroBytes).
+		const hi = 0x80 * ones
+		odd := hasZeroByte(x^(0x7F*ones)) || hasZeroByte(x^(0xC2*ones))
+		if !odd && (x-0x20*ones)&^x&hi != 0 {
+			odd = zeroBytes(x&(0xE0*ones))&^(zeroBytes(x^('\t'*ones))|zeroBytes(x^('\n'*ones))) != 0
+		}
+		if odd {
+			for i := len(s) - len(t); i < len(s)-len(t)+8; i++ {
+				if !verbatimByte(s, i) {
+					return false
+				}
+			}
+		}
+	}
+	for i := len(s) &^ 7; i < len(s); i++ {
+		if !verbatimByte(s, i) {
 			return false
 		}
 	}
 	return true
+}
+
+// hasZeroByte reports whether a byte of v is zero.
+func hasZeroByte(v uint64) bool { return (v-ones)&^v&(0x80*ones) != 0 }
+
+// verbatimByte reports whether the byte at i of s is kept as it is in
+// verbatim text (verbatimAsIs).
+func verbatimByte(s string, i int) bool {
+	c := s[i]
+	return !(c < 0x20 && c != '\n' && c != '\t' || c == 0x7F || c == 0xC2 && i+1 < len(s) && s[i+1] >= 0x80 && s[i+1] <= 0x9F)
+}
+
+// ones has the byte 1 eight times: c*ones has the byte c eight times.
+const ones = 0x0101010101010101
+
+// zeroBytes returns, for each byte of v that is zero, 0x80 in that byte,
+// and 0 in every other byte. It is exact: no carry crosses a byte.
+func zeroBytes(v uint64) uint64 {
+	const low7 = 0x7F * ones
+	return ^((v&low7 + low7) | v) & (0x80 * ones)
 }
 
 // isBlankString is isBlank for a string: only spaces, tabs and line feeds.
