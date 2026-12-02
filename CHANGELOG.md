@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## v0.9.0
 
 - **Pins go-fast-core v0.2.2** (was v0.2.0; v0.2.1 came between). Its
   changes are to packages this library does not use (`oleobject`,
