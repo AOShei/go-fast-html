@@ -177,6 +177,23 @@ type dRun struct {
 	// cells lost, counted when the table is made.
 	cost     int
 	controls int
+	// slab holds the values of the rows, a chunk at a time rather than a
+	// row at a time; vals are slices of it.
+	slab []dVal
+}
+
+// takeVals returns room for n values of a row, from the slab: a new
+// chunk when the one in use has no room, the old one kept by the rows in
+// it.
+func (r *dRun) takeVals(n int) []dVal {
+	if n > cap(r.slab)-len(r.slab) {
+		// Chunks double from 64 values to 4,096: a short run makes small
+		// ones.
+		r.slab = make([]dVal, 0, max(n, min(max(2*cap(r.slab), 64), 4096)))
+	}
+	k := len(r.slab)
+	r.slab = r.slab[:k+n]
+	return r.slab[k : k : k+n]
 }
 
 // dRow is a record of a run: all a table needs of it besides its values.
@@ -196,16 +213,18 @@ type dVal struct {
 
 // dSplitter makes the blocks of one JSON or YAML file.
 type dSplitter struct {
-	ctx      context.Context
-	src      []byte // the decoded text
-	m        *charset.Map
-	format   string
-	comment  func(line []byte) bool // a line that is only a comment
-	keyText  func(keyRef) string
-	cols     []int // the columns of a record's cells, from fits for addRow
-	cellText func(dCell) string
-	text     *gofastcore.TextBudget
-	part     *gofastcore.Part
+	ctx     context.Context
+	src     []byte // the decoded text
+	m       *charset.Map
+	format  string
+	comment func(line []byte) bool // a line that is only a comment
+	keyText func(keyRef) string
+	cols    []int // the columns of a record's cells, from fits for addRow
+	// appendCell appends the text of a cell the reader did not make
+	// (c.set false) to dst.
+	appendCell func(dst []byte, c dCell) []byte
+	text       *gofastcore.TextBudget
+	part       *gofastcore.Part
 
 	stack        []*dFrame
 	free         []*dFrame
@@ -238,6 +257,12 @@ type dSplitter struct {
 	// when members of a container cut around a run come before it: the
 	// block that begins at head has it, and its own as path_end.
 	headAnchor string
+	// pathBuf is where paths are made (joinPath).
+	pathBuf []byte
+	// rowBuf and cellEnds are where addRow makes the text of a record's
+	// cells.
+	rowBuf   []byte
+	cellEnds []int
 }
 
 func (s *dSplitter) top() *dFrame {
@@ -370,7 +395,8 @@ func (s *dSplitter) newFrame() *dFrame {
 
 func (s *dSplitter) release(f *dFrame) {
 	clear(f.run.vals)
-	kids, cells, rows, vals := f.kids[:0], f.cells[:0], f.run.rows[:0], f.run.vals[:0]
+	clear(f.run.slab)
+	kids, cells, rows, vals, slab := f.kids[:0], f.cells[:0], f.run.rows[:0], f.run.vals[:0], f.run.slab[:0]
 	if cap(kids) > 1024 {
 		kids = nil
 	}
@@ -380,8 +406,11 @@ func (s *dSplitter) release(f *dFrame) {
 	if cap(rows) > 1024 {
 		rows, vals = nil, nil
 	}
+	if cap(slab) > 4096 {
+		slab = nil
+	}
 	*f = dFrame{kids: kids, cells: cells}
-	f.run.rows, f.run.vals = rows, vals
+	f.run.rows, f.run.vals, f.run.slab = rows, vals, slab
 	s.free = append(s.free, f)
 }
 
@@ -827,8 +856,11 @@ func (s *dSplitter) addRow(p *dFrame, u dUnit) {
 			r.colOf = map[string]int{}
 		}
 	}
-	vals := make([]dVal, 0, len(u.cells))
+	vals := r.takeVals(len(u.cells))
 	size := 0
+	// The text of the cells the reader did not make is made in rowBuf,
+	// cell after cell, and the row's cells are slices of one string.
+	buf, ends := s.rowBuf[:0], s.cellEnds[:0]
 	for i, c := range u.cells {
 		// The column fits found for the cell: a key new then is new
 		// still, as a record has no key twice.
@@ -841,10 +873,35 @@ func (s *dSplitter) addRow(p *dFrame, u dUnit) {
 			r.cols = append(r.cols, k)
 			r.cost += gofastcore.CellCost*(len(r.rows)+1) + len(k)
 		}
-		v := cleanCell(s.cellText(c), &r.controls)
-		vals = append(vals, dVal{col, v})
-		size += len(v)
+		if c.set {
+			v := cleanCell(c.text, &r.controls)
+			vals = append(vals, dVal{col, v})
+			ends = append(ends, -1)
+			size += len(v)
+			continue
+		}
+		n := len(buf)
+		buf = s.appendCell(buf, c)
+		if !cellAsIs(buf[n:]) {
+			v := cleanCell(string(buf[n:]), &r.controls)
+			buf = append(buf[:n], v...)
+		}
+		vals = append(vals, dVal{col: col})
+		ends = append(ends, len(buf))
+		size += len(buf) - n
 	}
+	if len(buf) > 0 {
+		text, start := string(buf), 0
+		for i, e := range ends {
+			if e >= 0 {
+				vals[i].v, start = text[start:e], e
+			}
+		}
+	}
+	if cap(buf) > 1<<20 {
+		buf = nil // one long record does not keep its buffer
+	}
+	s.rowBuf, s.cellEnds = buf, ends
 	u.cells = nil
 	if len(r.rows) == 1024 && s.rowHint > cap(r.rows) && p == s.stack[0] {
 		// A long run of JSON Lines: room for all the values, counted
@@ -865,6 +922,48 @@ func (s *dSplitter) addRow(p *dFrame, u dUnit) {
 	if len(r.rows) >= 2 && int64(r.cost) > s.text.Left() {
 		s.table(p)
 	}
+}
+
+// rowPaths gives each location of locs the path of its row of rows,
+// records of p, as path makes it: p's path and [index], empty when longer
+// than maxPath. The paths are slices of one string, made at its length.
+func (s *dSplitter) rowPaths(p *dFrame, rows []dRow, locs []gofastcore.Location) {
+	fp := s.framePath(p)
+	if p.pathLong || len(rows) == 0 {
+		return
+	}
+	size := 0
+	for _, u := range rows {
+		if n := len(fp) + 2 + decimalLen(u.index); n <= maxPath {
+			size += n
+		}
+	}
+	var b strings.Builder
+	b.Grow(size)
+	var num [20]byte
+	for _, u := range rows {
+		if len(fp)+2+decimalLen(u.index) <= maxPath {
+			b.WriteString(fp)
+			b.WriteByte('[')
+			b.Write(strconv.AppendInt(num[:0], int64(u.index), 10))
+			b.WriteByte(']')
+		}
+	}
+	text, start := b.String(), 0
+	for i, u := range rows {
+		if n := len(fp) + 2 + decimalLen(u.index); n <= maxPath {
+			locs[i].Anchor, start = text[start:start+n], start+n
+		}
+	}
+}
+
+// decimalLen returns the number of digits of i, not negative, in base 10.
+func decimalLen(i int) int {
+	n := 1
+	for ; i >= 10; i /= 10 {
+		n++
+	}
+	return n
 }
 
 // closeSplit makes the last blocks of the split container f, which ends
@@ -968,10 +1067,12 @@ func (s *dSplitter) flushRun(p *dFrame) {
 	s.resetRun(r)
 }
 
-// resetRun empties r, keeping its slices.
+// resetRun empties r, keeping its slices: the values in the slab's chunk
+// are made into the table, so it is used again from its start.
 func (s *dSplitter) resetRun(r *dRun) {
 	clear(r.vals)
-	*r = dRun{rows: r.rows[:0], vals: r.vals[:0]}
+	clear(r.slab)
+	*r = dRun{rows: r.rows[:0], vals: r.vals[:0], slab: r.slab[:0]}
 }
 
 // table makes a table of the rows of p's run: one block however many,
@@ -1000,7 +1101,9 @@ func (s *dSplitter) table(p *dFrame) {
 	width := len(r.cols)
 	t := &gofastcore.Table{HeaderRows: 1, Rows: make([][]string, 0, len(r.rows)+1),
 		RowLocs: make([]gofastcore.Location, 0, len(r.rows)+1)}
-	header := make([]string, width)
+	// The header and every row are slices of one array of cells.
+	cells := make([]string, width*(len(r.rows)+1))
+	header := cells[:width:width]
 	size := 0
 	for i, k := range r.cols {
 		header[i] = gofastcore.ExpandLigatures(s.clean([]byte(k)))
@@ -1016,7 +1119,7 @@ func (s *dSplitter) table(p *dFrame) {
 	s.controls += r.controls // counted for every row: a row cut off by the budget, too, as before
 	for i, u := range r.rows {
 		u := u.unit()
-		row := make([]string, width)
+		row := cells[(i+1)*width : (i+2)*width : (i+2)*width]
 		size := 0
 		for _, c := range r.vals[i] {
 			row[c.col] = c.v
@@ -1028,16 +1131,18 @@ func (s *dSplitter) table(p *dFrame) {
 		}
 		t.Rows = append(t.Rows, row)
 		off := s.m.Source(u.start)
-		t.RowLocs = append(t.RowLocs, gofastcore.Location{Offset: off, Length: s.m.Source(u.end) - off, Anchor: s.path(p, u)})
+		t.RowLocs = append(t.RowLocs, gofastcore.Location{Offset: off, Length: s.m.Source(u.end) - off})
 		end = u.end
 	}
+	s.rowPaths(p, r.rows[:len(t.Rows)-1], t.RowLocs[1:])
 	if len(t.Rows) > 1 {
 		off := s.m.Source(start)
+		// The table's paths are those of its first and last rows.
 		b := gofastcore.Block{Kind: gofastcore.KindTable, Table: t,
 			Attrs: map[string]string{},
-			Loc:   gofastcore.Location{Offset: off, Length: s.m.Source(end) - off, Anchor: s.path(p, r.rows[0].unit())}}
+			Loc:   gofastcore.Location{Offset: off, Length: s.m.Source(end) - off, Anchor: t.RowLocs[1].Anchor}}
 		if len(t.Rows) > 2 {
-			b.Attrs[AttrPathEnd] = s.path(p, r.rows[len(t.Rows)-2].unit())
+			b.Attrs[AttrPathEnd] = t.RowLocs[len(t.Rows)-1].Anchor
 		}
 		if s.doc != "" {
 			b.Attrs[AttrDocument] = s.doc
@@ -1250,6 +1355,15 @@ func (s *dSplitter) clean(b []byte) string { return cleanCode(b, &s.controls) }
 // control characters other than tab dropped (counted in *controls), line
 // ends at its end left out.
 func cleanCode(b []byte, controls *int) string {
+	if codeAsIs(b) {
+		// No carriage return and no control character: the text is b, but
+		// for the line ends at its end, made a string once.
+		end := len(b)
+		for end > 0 && b[end-1] == '\n' {
+			end--
+		}
+		return string(b[:end])
+	}
 	var out []byte
 	for pos := 0; pos < len(b); {
 		end, next := lineAt(b, pos)
@@ -1265,6 +1379,18 @@ func cleanCode(b []byte, controls *int) string {
 	return strings.TrimRight(string(out), "\n")
 }
 
+// codeAsIs reports whether b holds no carriage return and no control
+// character other than tab and line feed: what cleanCode keeps of it is
+// all of it, but for line ends at its end.
+func codeAsIs(b []byte) bool {
+	for i, c := range b {
+		if c < 0x20 && c != '\t' && c != '\n' || c == 0x7F || c == 0xC2 && i+1 < len(b) && b[i+1] >= 0x80 && b[i+1] <= 0x9F {
+			return false
+		}
+	}
+	return true
+}
+
 // cleanCell drops a cell's control characters other than tab and line
 // feed, counted in *controls.
 func cleanCell(v string, controls *int) string {
@@ -1277,6 +1403,18 @@ func cleanCell(v string, controls *int) string {
 		parts[i] = string(dropControls(nil, []byte(p), controls))
 	}
 	return strings.Join(parts, "\n")
+}
+
+// cellAsIs reports whether cleanCell leaves the text b as it is: no
+// control character but tab and line feed, and no ligature.
+func cellAsIs(b []byte) bool {
+	for i, c := range b {
+		if c < 0x20 && c != '\t' && c != '\n' || c == 0x7F || c == 0xC2 && i+1 < len(b) && b[i+1] >= 0x80 && b[i+1] <= 0x9F ||
+			c == 0xEF && i+2 < len(b) && b[i+1] == 0xAC && b[i+2] >= 0x80 && b[i+2] <= 0x86 {
+			return false
+		}
+	}
+	return true
 }
 
 func hasControl(v string) bool {
@@ -1300,10 +1438,8 @@ func (s *dSplitter) path(p *dFrame, u dUnit) string {
 	if p.pathLong {
 		return ""
 	}
-	if path := fp + s.segment(p, u); len(path) <= maxPath {
-		return path
-	}
-	return ""
+	path, _ := s.joinPath(fp, p, u)
+	return path
 }
 
 // framePath returns the path of the open container f; empty, and
@@ -1322,7 +1458,7 @@ func (s *dSplitter) framePath(f *dFrame) string {
 			pp := s.framePath(p)
 			if p.pathLong {
 				f.pathLong = true
-			} else if path := pp + s.segment(p, f.unit); len(path) > maxPath {
+			} else if path, ok := s.joinPath(pp, p, f.unit); !ok {
 				f.pathLong = true
 			} else {
 				f.path = path
@@ -1334,23 +1470,62 @@ func (s *dSplitter) framePath(f *dFrame) string {
 	return ""
 }
 
-// segment writes u's step in a path: key (.key after another step),
-// ["odd key"] or [index].
-func (s *dSplitter) segment(p *dFrame, u dUnit) string {
+// joinPath returns fp, the path of p, followed by u's step; ok is false,
+// and the path empty, when it is longer than maxPath. The path is made in
+// s.pathBuf and copied once.
+func (s *dSplitter) joinPath(fp string, p *dFrame, u dUnit) (path string, ok bool) {
+	if fp == "" && p.obj && u.hasKey && u.key.set && plainKey(u.key.s) {
+		// A key the reader made a string, alone: the path is that string.
+		if len(u.key.s) > maxPath {
+			return "", false
+		}
+		return u.key.s, true
+	}
+	b, ok := s.appendSegment(append(s.pathBuf[:0], fp...), p, u, fp == "")
+	s.pathBuf = b
+	if !ok || len(b) > maxPath {
+		return "", false
+	}
+	return string(b), true
+}
+
+// appendSegment appends u's step in a path to b: key (.key after another
+// step, not first), ["odd key"] or [index]. ok is false when the key is
+// longer than a path may be.
+func (s *dSplitter) appendSegment(b []byte, p *dFrame, u dUnit, first bool) (_ []byte, ok bool) {
 	if !p.obj || !u.hasKey {
-		return "[" + strconv.Itoa(u.index) + "]"
+		b = append(b, '[')
+		b = strconv.AppendInt(b, int64(u.index), 10)
+		return append(b, ']'), true
+	}
+	if raw := s.keyRaw(u.key); raw != nil {
+		// A JSON key without escapes is its bytes: no string is made of it.
+		if len(raw) > maxPath {
+			return b, false
+		}
+		if plainKey(raw) {
+			if !first {
+				b = append(b, '.')
+			}
+			return append(b, raw...), true
+		}
+		b = append(b, '[')
+		b = strconv.AppendQuote(b, string(raw))
+		return append(b, ']'), true
 	}
 	k := s.keyText(u.key)
 	if len(k) > maxPath {
-		k = k[:maxPath+1] // longer than a path may be: it is left out
+		return b, false
 	}
-	if !plainKey(k) {
-		return "[" + strconv.Quote(k) + "]"
+	if plainKey(k) {
+		if !first {
+			b = append(b, '.')
+		}
+		return append(b, k...), true
 	}
-	if s.framePath(p) == "" {
-		return k
-	}
-	return "." + k
+	b = append(b, '[')
+	b = strconv.AppendQuote(b, k)
+	return append(b, ']'), true
 }
 
 // openVirtual begins the sequence of the values of JSON Lines, split from
@@ -1375,13 +1550,14 @@ func (s *dSplitter) closeVirtual(end int) {
 	s.release(f)
 }
 
-// plainKey reports whether a key can be written after a dot.
-func plainKey(k string) bool {
-	if k == "" {
+// plainKey reports whether a key can be written after a dot: ASCII
+// letters, '_' and '$', and after the first also digits and '-'.
+func plainKey[K ~string | ~[]byte](k K) bool {
+	if len(k) == 0 {
 		return false
 	}
-	for i, c := range k {
-		switch {
+	for i := 0; i < len(k); i++ {
+		switch c := k[i]; {
 		case c == '_' || c == '$' || c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z':
 		case i > 0 && (c >= '0' && c <= '9' || c == '-'):
 		default:

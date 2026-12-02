@@ -68,6 +68,7 @@ const maxFlowKeyBytes = 64 << 10
 
 type scanner struct {
 	src             []byte
+	noValues        bool // scalars' values are not made (Parser.SkipValues)
 	pos, line, col  int
 	maxDepth        int
 	tokens          []token
@@ -984,9 +985,9 @@ outer:
 	}
 	var v string
 	if simple {
-		v = string(s.src[start.pos:end.pos])
+		v = s.value(s.src[start.pos:end.pos])
 	} else {
-		v = string(b)
+		v = s.value(b)
 	}
 	s.buf = b
 	s.add(token{kind: tokScalar, style: Plain, start: start, end: end, value: v})
@@ -1136,7 +1137,7 @@ func (s *scanner) fetchQuoted(single bool) {
 	if single {
 		st = SingleQuoted
 	}
-	s.add(token{kind: tokScalar, style: st, start: start, end: s.here(), value: string(b)})
+	s.add(token{kind: tokScalar, style: st, start: start, end: s.here(), value: s.value(b)})
 }
 
 func (s *scanner) fetchBlockScalar(literal bool) {
@@ -1234,7 +1235,7 @@ func (s *scanner) fetchBlockScalar(literal bool) {
 	if literal {
 		st = Literal
 	}
-	s.add(token{kind: tokScalar, style: st, start: start, end: end, value: string(b)})
+	s.add(token{kind: tokScalar, style: st, start: start, end: end, value: s.value(b)})
 }
 
 // blockBreaks reads the empty lines of a block scalar, settling its
@@ -1290,4 +1291,12 @@ func blankOnly(b []byte) bool {
 		}
 	}
 	return len(b) > 0
+}
+
+// value returns b as a scalar's value: empty when values are not made.
+func (s *scanner) value(b []byte) string {
+	if s.noValues {
+		return ""
+	}
+	return string(b)
 }

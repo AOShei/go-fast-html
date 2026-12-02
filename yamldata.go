@@ -32,6 +32,7 @@ func (e *Extractor) yamlStructure(ctx context.Context, src []byte, m *charset.Ma
 	docs, members, nodes, depth := 0, 0, 0, 0
 	var topMapping bool
 	p := yaml.NewParser(src, yaml.Limits{})
+	p.SkipValues() // only the structure is counted
 	for n := 0; ; n++ {
 		if n&4095 == 0 {
 			if err := ctx.Err(); err != nil {
@@ -76,7 +77,6 @@ func (e *Extractor) yamlStructure(ctx context.Context, src []byte, m *charset.Ma
 	s := &dSplitter{ctx: ctx, src: src, m: m, format: "yaml", text: text, part: part, head: -1,
 		comment: yamlComment}
 	s.keyText = func(k keyRef) string { return k.s }
-	s.cellText = func(c dCell) string { return c.text }
 
 	// The containers open: for a mapping, whether the next node is a key.
 	type open struct {

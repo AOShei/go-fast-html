@@ -126,6 +126,12 @@ func NewParser(src []byte, lim Limits) *Parser {
 	return p
 }
 
+// SkipValues makes the parser leave the Value of every Scalar event
+// empty, for a reading that needs only the structure: no string is made
+// of a scalar. Everything else is as without it, aliases' Value, anchors,
+// tags and errors included.
+func (p *Parser) SkipValues() { p.s.noValues = true }
+
 // Next returns the next event. After StreamEnd it returns io.EOF; after an
 // error it returns the same error again.
 func (p *Parser) Next() (Event, error) {
