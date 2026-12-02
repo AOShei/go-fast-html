@@ -76,7 +76,15 @@ func (e *Extractor) yamlStructure(ctx context.Context, src []byte, m *charset.Ma
 	reserveBlocks(part, text, members+docs+1)
 	s := &dSplitter{ctx: ctx, src: src, m: m, format: "yaml", text: text, part: part, head: -1,
 		comment: yamlComment}
-	s.keyText = func(k keyRef) string { return k.s }
+	s.keyText = func(k keyRef) string {
+		if k.set {
+			return k.s
+		}
+		return string(src[k.start:k.end]) // a key as written (keyRef.text)
+	}
+	// A cell the reader did not make is a scalar as written: in its
+	// quotes, or an alias.
+	s.appendCell = func(dst []byte, c dCell) []byte { return append(dst, src[c.vstart:c.vend]...) }
 
 	// The containers open: for a mapping, whether the next node is a key.
 	type open struct {
@@ -86,7 +94,7 @@ func (e *Extractor) yamlStructure(ctx context.Context, src []byte, m *charset.Ma
 	var (
 		stack    []open
 		keyStart int
-		key      string
+		key      keyRef
 		skip     int // the depth inside a complex key being skipped
 		skipFrom int
 		doc      int
@@ -96,6 +104,9 @@ func (e *Extractor) yamlStructure(ctx context.Context, src []byte, m *charset.Ma
 		comment bool
 	)
 	p = yaml.NewParser(src, yaml.Limits{})
+	// Only keys and the cells of records use a scalar's value: one the
+	// input holds as it is is read there when used, not made a string.
+	p.VerbatimValues()
 	for n := 0; ; n++ {
 		if n&4095 == 0 {
 			if err := ctx.Err(); err != nil {
@@ -114,7 +125,7 @@ func (e *Extractor) yamlStructure(ctx context.Context, src []byte, m *charset.Ma
 			case yaml.MappingEnd, yaml.SequenceEnd:
 				skip--
 				if skip == 0 {
-					key = keyLabel(src[skipFrom:ev.End])
+					key = keyRef{s: keyLabel(src[skipFrom:ev.End]), set: true}
 				}
 			}
 			continue
@@ -156,9 +167,14 @@ func (e *Extractor) yamlStructure(ctx context.Context, src []byte, m *charset.Ma
 			case yaml.MappingStart, yaml.SequenceStart:
 				skip, skipFrom = 1, ev.PropStart
 			case yaml.Alias:
-				key = "*" + ev.Value
+				key = keyRef{s: "*" + ev.Value, set: true}
 			default:
-				key = ev.Value
+				if ev.Verbatim {
+					vs, ve := ev.ValueAt()
+					key = keyRef{start: vs, end: ve, text: true}
+				} else {
+					key = keyRef{s: ev.Value, set: true}
+				}
 			}
 			continue
 		}
@@ -182,15 +198,21 @@ func (e *Extractor) yamlStructure(ctx context.Context, src []byte, m *charset.Ma
 			dev = dEvent{kind: evClose, end: ev.End}
 			hasKey = false
 		case yaml.Scalar, yaml.Alias:
-			cell := yamlCell(ev)
-			if ev.Kind == yaml.Scalar && ev.PropStart < ev.Start {
+			var cell dCell
+			switch {
+			case ev.Kind == yaml.Scalar && ev.PropStart < ev.Start:
 				// The anchor and tag as written, before the value.
-				cell = strings.TrimSpace(string(src[ev.PropStart:ev.Start])) + " " + cell
+				cell = dCell{text: strings.TrimSpace(string(src[ev.PropStart:ev.Start])) + " " + yamlCell(src, ev), set: true}
+			case ev.Kind == yaml.Alias || ev.Verbatim:
+				// The cell is the scalar as written, made when a row is.
+				cell = dCell{vstart: ev.Start, vend: ev.End}
+			default:
+				cell = dCell{text: yamlCell(src, ev), set: true}
 			}
-			dev = dEvent{kind: evScalar, start: start, end: ev.End, cell: dCell{text: cell, set: true}}
+			dev = dEvent{kind: evScalar, start: start, end: ev.End, cell: cell}
 		}
 		if hasKey {
-			dev.key, dev.hasKey = keyRef{s: key, set: true}, true
+			dev.key, dev.hasKey = key, true
 		}
 		dev.comment, comment = comment, false
 		if !s.event(dev) {
@@ -202,8 +224,10 @@ func (e *Extractor) yamlStructure(ctx context.Context, src []byte, m *charset.Ma
 
 // yamlCell writes a scalar as a table cell: a quoted one in its quotes,
 // an alias as written.
-func yamlCell(ev yaml.Event) string {
+func yamlCell(src []byte, ev yaml.Event) string {
 	switch {
+	case ev.Kind == yaml.Scalar && ev.Verbatim:
+		return string(src[ev.Start:ev.End]) // in its quotes when quoted
 	case ev.Kind == yaml.Alias:
 		return "*" + ev.Value
 	case ev.Style == yaml.SingleQuoted:

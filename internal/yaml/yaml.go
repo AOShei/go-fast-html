@@ -56,6 +56,10 @@ type Event struct {
 	// alias's anchor name.
 	Value string
 	Style ScalarStyle
+	// Verbatim is set on a Scalar whose value is its text as written: a
+	// plain scalar on one line, or a quoted one with no escape and no
+	// line break, whose value is its text between the quotes (ValueAt).
+	Verbatim bool
 	// Flow is set on a MappingStart or SequenceStart written in flow style.
 	Flow   bool
 	Anchor string // without the "&"
@@ -131,6 +135,21 @@ func NewParser(src []byte, lim Limits) *Parser {
 // of a scalar. Everything else is as without it, aliases' Value, anchors,
 // tags and errors included.
 func (p *Parser) SkipValues() { p.s.noValues = true }
+
+// VerbatimValues makes the parser leave the Value of every Verbatim
+// Scalar empty: no string is made of a value the input holds as it is,
+// for a caller that reads few of them (ValueAt gives one). Every other
+// event is as without it.
+func (p *Parser) VerbatimValues() { p.s.noVerbatim = true }
+
+// ValueAt returns where the value of a Verbatim Scalar is in the input:
+// its text, inside the quotes of a quoted one.
+func (ev *Event) ValueAt() (start, end int) {
+	if ev.Style == SingleQuoted || ev.Style == DoubleQuoted {
+		return ev.Start + 1, ev.End - 1
+	}
+	return ev.Start, ev.End
+}
 
 // Next returns the next event. After StreamEnd it returns io.EOF; after an
 // error it returns the same error again.

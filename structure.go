@@ -52,11 +52,12 @@ const (
 )
 
 // keyRef is a member's key: s when the reader decoded it, else the span
-// of a JSON string to decode.
+// of a JSON string to decode, or (text) of the key's text as written.
 type keyRef struct {
 	start, end int
 	s          string
 	set        bool // s holds the key
+	text       bool // the input from start to end is the key (YAML)
 }
 
 // dEvent is one event.
@@ -438,11 +439,15 @@ func (s *dSplitter) distinctKeys(cells []dCell) bool {
 	return true
 }
 
-// keyRaw returns a JSON key's bytes between its quotes when they are its
-// text (no escape in them), so that it is compared and looked up without
-// being decoded into a string; nil otherwise (a key with escapes, a YAML
-// key, which has its text already).
+// keyRaw returns a key's bytes when they are its text, so that it is
+// compared and looked up without being made a string: a YAML key as
+// written (keyRef.text), a JSON key between its quotes when it has no
+// escape in them; nil otherwise (a key with escapes, a key the reader
+// made a string).
 func (s *dSplitter) keyRaw(k keyRef) []byte {
+	if k.text {
+		return s.src[k.start:k.end:k.end]
+	}
 	if k.set || k.end-k.start < 2 {
 		return nil
 	}
@@ -455,11 +460,16 @@ func (s *dSplitter) keyRaw(k keyRef) []byte {
 
 // keyEq reports whether two keys have the same text.
 func (s *dSplitter) keyEq(a, b keyRef) bool {
-	if ra, rb := s.keyRaw(a), s.keyRaw(b); ra != nil && rb != nil {
+	ra, rb := s.keyRaw(a), s.keyRaw(b)
+	switch {
+	case ra != nil && rb != nil:
 		return bytes.Equal(ra, rb)
-	}
-	if a.set && b.set {
+	case a.set && b.set:
 		return a.s == b.s
+	case ra != nil && b.set:
+		return string(ra) == b.s
+	case a.set && rb != nil:
+		return a.s == string(rb)
 	}
 	return s.keyText(a) == s.keyText(b)
 }

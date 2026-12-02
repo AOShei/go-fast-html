@@ -69,5 +69,6 @@ func FuzzParser(f *testing.F) {
 		if len(stack) != 0 {
 			t.Fatalf("%d left open", len(stack))
 		}
+		checkVerbatim(t, src)
 	})
 }
