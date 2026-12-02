@@ -1,6 +1,7 @@
 package gofasthtml
 
 import (
+	"bytes"
 	"strings"
 	"testing"
 
@@ -141,9 +142,31 @@ func TestDetect(t *testing.T) {
 		{"", "# Heading\n\ntext", "txt"},
 		{"", "a < b and c > d", "txt"},
 		{"", "\xFF\xFE<\x00p\x00>\x00", "html"},
+		// An XML declaration and an html root: XHTML.
+		{"", `<?xml version="1.0" encoding="utf-8"?><html xmlns="http://www.w3.org/1999/xhtml"><head><title/></head></html>`, "xhtml"},
+		{"", "\xEF\xBB\xBF<?xml version='1.0'?>\n<!-- c -->\n<!DOCTYPE html PUBLIC \"-//W3C//DTD XHTML 1.1//EN\" \"x\">\n<HTML>", "xhtml"},
+		{"", `<?xml version="1.0"?><!DOCTYPE h:html [<!ENTITY a "<b>">]><h:html xmlns:h="http://www.w3.org/1999/xhtml">`, "xhtml"},
+		{"page.html", `<?xml version="1.0"?><html>`, "html"}, // the name decides
+		{"", `<?xml version="1.0"?><svg xmlns="http://www.w3.org/2000/svg"><text>x</text></svg>`, "html"},
+		{"", `<?xml version="1.0"?><htmlx>`, "html"},
+		{"", `<?xml-stylesheet href="a"?><html>`, "html"},                                               // not a declaration
+		{"", `<html xmlns="http://www.w3.org/1999/xhtml"><head><title>x</title></head></html>`, "html"}, // no declaration
 	} {
 		if got := Detect(c.name, []byte(c.src)); got != c.want {
 			t.Errorf("Detect(%q, %q) = %s, want %s", c.name, c.src, got, c.want)
 		}
 	}
+}
+
+// FuzzDetect: Detect never panics, and calls input xhtml only when it
+// begins with an XML declaration.
+func FuzzDetect(f *testing.F) {
+	f.Add([]byte(`<?xml version="1.0"?><!DOCTYPE html [<!ENTITY a "]>">]><html>`))
+	f.Add([]byte(`<?xml version="1.0"?><!-- x --><?pi?><h:html>`))
+	f.Add([]byte("<?xml "))
+	f.Fuzz(func(t *testing.T, src []byte) {
+		if Detect("", src) == "xhtml" && !bytes.Contains(bytes.ToLower(src), []byte("<?xml")) {
+			t.Errorf("xhtml without a declaration: %q", src)
+		}
+	})
 }

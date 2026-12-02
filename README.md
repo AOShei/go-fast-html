@@ -10,7 +10,7 @@ if err != nil { ... }
 fmt.Print(doc.Markdown())
 ```
 
-`Source.Format` is `html`, `xhtml`, `md`, `txt`, `epub`, `csv`, `tsv`, `ipynb`, `json`, `yaml`, `mht`, `srt` or `vtt`. `Extractor.Format` sets the format; when it is empty, `Detect` decides it from `Options.Name` (`.html`, `.htm`, `.shtml`; `.xhtml`; `.md`, `.markdown`, `.mdown`, `.mkd`, `.mkdn`, `.mdwn`, `.mdc`, `.qmd`, `.rmd`; `.txt`, `.text`; `.epub`; `.csv`; `.tsv`, `.tab`; `.ipynb`; `.json`, `.jsonl`, `.ndjson`, `.jsonlines`, `.geojson`, `.jsonc`; `.yaml`, `.yml`; `.mht`, `.mhtml`; `.srt`; `.vtt`, `.webvtt`) and, failing that, from the content: a zip archive whose `mimetype` member comes first and says `application/epub+zip` is EPUB, a header of an MHTML file a browser saved is MHTML, input that begins (after a byte order mark) with `WEBVTT` followed by a space, a tab, a line end or nothing is WebVTT, input that begins with markup, or has a tag of a common HTML element in its first 4 KiB, is HTML, and anything else plain text. Markdown, CSV, notebooks, JSON, YAML and SubRip are never guessed from content, since reading plain text as Markdown takes characters out of it, a text with commas is not a table because of them, and a text is JSON, YAML or a notebook only by its name.
+`Source.Format` is `html`, `xhtml`, `md`, `txt`, `epub`, `csv`, `tsv`, `ipynb`, `json`, `yaml`, `mht`, `srt` or `vtt`. `Extractor.Format` sets the format; when it is empty, `Detect` decides it from `Options.Name` (`.html`, `.htm`, `.shtml`; `.xhtml`; `.md`, `.markdown`, `.mdown`, `.mkd`, `.mkdn`, `.mdwn`, `.mdc`, `.qmd`, `.rmd`; `.txt`, `.text`; `.epub`; `.csv`; `.tsv`, `.tab`; `.ipynb`; `.json`, `.jsonl`, `.ndjson`, `.jsonlines`, `.geojson`, `.jsonc`; `.yaml`, `.yml`; `.mht`, `.mhtml`; `.srt`; `.vtt`, `.webvtt`) and, failing that, from the content: a zip archive whose `mimetype` member comes first and says `application/epub+zip` is EPUB, a header of an MHTML file a browser saved is MHTML, input that begins (after a byte order mark) with `WEBVTT` followed by a space, a tab, a line end or nothing is WebVTT, input that begins with an XML declaration and whose first element is `html` is XHTML (the declaration makes it XML), input that begins with markup, or has a tag of a common HTML element in its first 4 KiB, is HTML, and anything else plain text. Markdown, CSV, notebooks, JSON, YAML and SubRip are never guessed from content, since reading plain text as Markdown takes characters out of it, a text with commas is not a table because of them, and a text is JSON, YAML or a notebook only by its name.
 
 **XHTML.** `xhtml` (`.xhtml`, MIME `application/xhtml+xml`) is HTML written as XML, read as HTML is but for its self-closing tags, which close their element (`<script src="a.js"/>`, `<title/>`), as an EPUB's chapters and an MHTML file's XHTML parts are read. Read as HTML, such a tag is a start tag, and the whole body would go into the script or the title. A caller with XHTML (go-fast-xml's NewsML and Atom children, a mail's XHTML part) passes `Extractor{Format: "xhtml"}`.
 
@@ -34,7 +34,7 @@ This library produces no running headers and footers itself; `-furniture` is the
 | 200 | 4.70 s | 91 MB | 0.64 s | 690 MB |
 | 400 | 4.54 s | 210 MB | 0.59 s | 1,008 MB |
 
-**Status: v0.9.0 (2026-12-02), on go-fast-core v0.2.2 (schema 0.3).** The changes are in [`CHANGELOG.md`](CHANGELOG.md).
+**Status: v0.9.1 (2026-12-02), on go-fast-core v0.2.2 (schema 0.3).** The changes are in [`CHANGELOG.md`](CHANGELOG.md).
 
 ## What is read
 

@@ -1,7 +1,24 @@
 # Changelog
 
-## Unreleased
+## v0.9.1 (2026-12-02)
 
+- **The command's message for an embedded file it does not read names
+  `gofast`**: such a file is listed with `child.unsupported`, and the
+  message now ends "the command gofast of github.com/AOShei/go-fast reads
+  embedded files of every go-fast format", as in every go-fast command.
+- **The command reads an embedded `application/xhtml+xml` document as
+  XHTML** (a frame of a saved page, a document an EPUB holds besides its
+  chapters), as go-fast-email's and go-fast-xml's commands do.
+- **`Detect` calls XHTML by its content**: input with no name that says
+  its format, which begins with an XML declaration (`<?xml`) and whose
+  first element (after comments, processing instructions and a document
+  type declaration) is `html`, with or without a prefix, is `xhtml`, not
+  `html`. The declaration makes it XML, and read as HTML such a page with
+  a self-closing `<title/>` or `<script/>` lost its body. A name still
+  decides first (`.html` stays `html`), and markup without a declaration
+  stays `html`, since HTML pages often carry the XHTML namespace.
+  Programs that route by `Detect`, such as go-fast's `gofast`, read these
+  inputs as XHTML.
 - **The command says where embedded files of other formats are read.**
   They are still listed only; the command's documentation and the README
   now name the umbrella command `gofast` of go-fast, which reads documents

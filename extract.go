@@ -176,7 +176,9 @@ func (e *Extractor) Formats() []string {
 // whatever its name, and a text that begins, after a byte order mark,
 // with WEBVTT followed by a space, a tab, a line end or nothing is
 // WebVTT; SubRip is not guessed from content.
-// Without one of those, an input that begins with
+// Without one of those, an input that begins with an XML declaration and
+// whose first element is html (in any namespace prefix) is XHTML: the
+// declaration makes it XML. Any other input that begins with
 // markup, or has a tag of a common HTML element in its first 4 KiB, is
 // HTML, and any other plain text: Markdown, CSV, notebooks, JSON and YAML
 // are not guessed from content, since reading plain text as Markdown or
@@ -225,6 +227,9 @@ func Detect(name string, src []byte) string {
 		head = bytes.ReplaceAll(head[2:], []byte{0}, nil)
 	}
 	head = bytes.ToLower(bytes.TrimLeft(bytes.TrimPrefix(head, []byte("\xEF\xBB\xBF")), " \t\r\n\f"))
+	if xmlHTMLRoot(head) {
+		return "xhtml"
+	}
 	for _, p := range []string{"<!doctype", "<html", "<?xml", "<!--", "<head", "<body"} {
 		if bytes.HasPrefix(head, []byte(p)) {
 			return "html"
@@ -1000,4 +1005,61 @@ func (e *Extractor) maxDepth() int {
 		return e.MaxDepth
 	}
 	return DefaultMaxDepth
+}
+
+// xmlHTMLRoot reports whether head (lowercase, white space and byte order
+// mark taken off the front) begins with an XML declaration and its first
+// element, after comments, processing instructions and a document type
+// declaration, is html, with or without a namespace prefix.
+func xmlHTMLRoot(head []byte) bool {
+	if len(head) < 6 || !bytes.HasPrefix(head, []byte("<?xml")) || strings.IndexByte(" \t\r\n?", head[5]) < 0 {
+		return false
+	}
+	for {
+		head = bytes.TrimLeft(head, " \t\r\n\f")
+		switch {
+		case bytes.HasPrefix(head, []byte("<?")):
+			i := bytes.Index(head, []byte("?>"))
+			if i < 0 {
+				return false
+			}
+			head = head[i+2:]
+		case bytes.HasPrefix(head, []byte("<!--")):
+			i := bytes.Index(head[4:], []byte("-->"))
+			if i < 0 {
+				return false
+			}
+			head = head[4+i+3:]
+		case bytes.HasPrefix(head, []byte("<!doctype")):
+			// An internal subset may hold '>': it ends at "]".
+			end := bytes.IndexByte(head, '>')
+			if open := bytes.IndexByte(head, '['); open >= 0 && (end < 0 || open < end) {
+				close := bytes.IndexByte(head[open:], ']')
+				if close < 0 {
+					return false
+				}
+				end = bytes.IndexByte(head[open+close:], '>')
+				if end >= 0 {
+					end += open + close
+				}
+			}
+			if end < 0 {
+				return false
+			}
+			head = head[end+1:]
+		case bytes.HasPrefix(head, []byte("<")):
+			name := head[1:]
+			n := 0
+			for n < len(name) && strings.IndexByte(" \t\r\n\f/>", name[n]) < 0 {
+				n++
+			}
+			name = name[:n]
+			if i := bytes.IndexByte(name, ':'); i >= 0 {
+				name = name[i+1:]
+			}
+			return string(name) == "html"
+		default:
+			return false
+		}
+	}
 }
