@@ -157,7 +157,9 @@ func run(ctx context.Context, args []string, stdin io.Reader, stdout, stderr io.
 	// A document an EPUB holds besides its chapters, or an MHTML file
 	// besides its page (a frame), is read too if it is one of the formats
 	// of this library, by its media type; the charset parameter of a text
-	// type is the transport encoding.
+	// type is the transport encoding. Anything else is listed only: the
+	// command gofast of github.com/AOShei/go-fast reads documents with
+	// files of other formats in them.
 	epubs := &gofasthtml.Extractor{MaxDepth: *maxDepth, MaxArchiveMembers: *members}
 	opts.Child = func(ctx context.Context, name, mediatype string, r io.ReaderAt, size int64, o *gofastcore.Options) (*gofastcore.Document, error) {
 		mt, params, err := mime.ParseMediaType(mediatype)
