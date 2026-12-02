@@ -154,8 +154,10 @@
   twenty-key records -17.7%, records with long text -19.6%. Where the
   objects hold a nested value (an array, an object), they are not
   records: each is a block of its own, as the rule asks, and it takes
-  more: objects with one array among their values +17.5% (JSON array)
-  and +22.9% (JSON Lines), records and non-records alternating +35.9%.
+  more: objects with one array among their values +17.7% (JSON array)
+  and +23.1% (JSON Lines), records and non-records alternating +36.2%.
+  (Figures for the code of this entry; today's main gives the same
+  within 0.3%.)
   A file of many small top-level members takes about 60% more (+61.3%),
   the cost of a block (and of its `Attrs` map) for each member. The
   second benchmark of 2026-12-01 found records and JSON Lines +11 to
