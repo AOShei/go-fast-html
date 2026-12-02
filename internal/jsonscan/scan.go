@@ -406,15 +406,28 @@ func Unquote(b []byte) (string, error) {
 	if len(b) < 2 || b[0] != '"' || b[len(b)-1] != '"' {
 		return "", errInvalid
 	}
+	if inner := b[1 : len(b)-1]; bytes.IndexByte(inner, '\\') < 0 {
+		return string(inner), nil
+	}
+	out, err := AppendUnquote(make([]byte, 0, len(b)-2), b)
+	if err != nil {
+		return "", err
+	}
+	return string(out), nil
+}
+
+// AppendUnquote appends the value of a JSON string token (quotes
+// included) to out, its escapes decoded, as Unquote returns it. On an
+// error what it returns is not to be used.
+func AppendUnquote(out, b []byte) ([]byte, error) {
+	if len(b) < 2 || b[0] != '"' || b[len(b)-1] != '"' {
+		return out, errInvalid
+	}
 	b = b[1 : len(b)-1]
 	i := 0
 	for i < len(b) && b[i] != '\\' {
 		i++
 	}
-	if i == len(b) {
-		return string(b), nil
-	}
-	out := make([]byte, 0, len(b))
 	out = append(out, b[:i]...)
 	for i < len(b) {
 		c := b[i]
@@ -424,7 +437,7 @@ func Unquote(b []byte) (string, error) {
 			continue
 		}
 		if i+1 >= len(b) {
-			return "", errInvalid
+			return out, errInvalid
 		}
 		e := b[i+1]
 		i += 2
@@ -444,7 +457,7 @@ func Unquote(b []byte) (string, error) {
 		case 'u':
 			r, ok := hex4(b, i)
 			if !ok {
-				return "", errInvalid
+				return out, errInvalid
 			}
 			i += 4
 			if utf16.IsSurrogate(r) {
@@ -459,10 +472,10 @@ func Unquote(b []byte) (string, error) {
 			}
 			out = utf8.AppendRune(out, r)
 		default:
-			return "", errInvalid
+			return out, errInvalid
 		}
 	}
-	return string(out), nil
+	return out, nil
 }
 
 func hex4(b []byte, i int) (rune, bool) {

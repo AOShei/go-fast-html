@@ -264,6 +264,9 @@ func readCSV(ctx context.Context, text []byte, source func(int) int64, delim run
 	r = csvReader{src: text, delim: d, noQuotes: noQuotes, keep: true}
 	var clean []byte
 	var ends []int
+	// The rows' cells are slices of arrays made for up to 4,096 rows at a
+	// time, not one for each row.
+	var slab []string
 	for i := 0; i < rows; i++ {
 		start := r.pos
 		if !r.next() {
@@ -294,7 +297,11 @@ func readCSV(ctx context.Context, text []byte, source func(int) int64, delim run
 		res.fieldsCut += r.fieldsCut
 		res.bytesCut += r.bytesCut
 		s := string(clean)
-		cells := make([]string, width)
+		if len(slab) < width {
+			slab = make([]string, width*min(max(n-len(table.Rows), 1), 4096))
+		}
+		cells := slab[:width:width]
+		slab = slab[width:]
 		prev = 0
 		for j, e := range ends {
 			cells[j] = s[prev:e]
@@ -346,6 +353,10 @@ func cleanAppend(dst, src []byte, controls *int) []byte {
 	from := 0
 	for i := 0; i < len(src); {
 		c := src[i]
+		if c >= 0x20 && c < 0x7F {
+			i++ // printable ASCII: kept
+			continue
+		}
 		n := 0 // the length of what is dropped or rewritten at i
 		var lig string
 		switch {

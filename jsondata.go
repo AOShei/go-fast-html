@@ -193,17 +193,19 @@ func (e *Extractor) jsonStructure(ctx context.Context, src []byte, m *charset.Ma
 		}
 		return v
 	}
-	s.cellText = func(c dCell) string {
-		if c.set {
-			return c.text
-		}
+	s.appendCell = func(dst []byte, c dCell) []byte {
 		raw := src[c.vstart:c.vend]
-		if c.quoted {
-			if v, err := jsonscan.Unquote(raw); err == nil {
-				return `"` + v + `"`
+		if c.quoted && bytes.IndexByte(raw, '\\') >= 0 {
+			// A string with escapes: in its quotes, its escapes decoded.
+			n := len(dst)
+			if d, err := jsonscan.AppendUnquote(append(dst, '"'), raw); err == nil {
+				return append(d, '"')
 			}
+			dst = dst[:n]
 		}
-		return string(raw)
+		// Anything else is as written: a string without escapes is its
+		// value in its quotes.
+		return append(dst, raw...)
 	}
 	// About a block for each member of the top level (each value of
 	// JSON Lines): room made once, no more than the text budget can hold.

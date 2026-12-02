@@ -1,5 +1,59 @@
 # Changelog
 
+## Unreleased
+
+- **Structured data allocates less for each block, row and cell.** One
+  block per member stays the rule (go-fast is not a splitter: blocks
+  follow the data's structure, never a size); what each block, table
+  row and cell costs is cut. A code block's text with no carriage
+  return and no control character is made a string once, without the
+  line-by-line copy. Paths (`Loc.Anchor`, `path_end`) are made in one
+  buffer and copied once, and a JSON key without escapes is used as its
+  bytes, not decoded into a string first. In a run of records (a
+  table), each row's cells are slices of one string, the rows' values
+  come from a slab, the header and rows are slices of one array of
+  cells, and the rows' paths (`RowLocs`) slices of one string. CSV and
+  TSV rows take their cells from arrays made for up to 4,096 rows at a
+  time, and printable ASCII passes the cleaning of a field without its
+  per-byte checks. YAML's first reading, which only counts members,
+  makes no string of any scalar (`internal/yaml`'s `Parser.SkipValues`).
+  The output is the same, byte for byte (below). Measured with the
+  in-process instruction counter (`Extract` on the calling thread, one
+  worker, the library only), best of 6 rounds against the code before,
+  instructions / bytes allocated / allocations:
+  - JSON: the shared corpus's 91 JSON files -20.1% / -5.9% / -64.8%; a
+    top-level object of 20,000 nested members -9.0% / 0.0% / 0.0%;
+    100,000 scalar members -12.6% / -3.2% / -14.3%; an array of 30,000
+    objects holding an array -9.6% / -1.3% / -19.9%.
+  - Records and JSON Lines: the corpus's 22 JSON Lines files -14.1% /
+    -10.6% / -74.5%; 50,000 records as a JSON array -9.9% / -4.9% /
+    -90.9%, as JSON Lines -11.3% / -11.3% / -89.9%; 50,000 lines of
+    varying keys, one in seven nested, -10.9% / -14.5% / -61.1%.
+  - YAML: the corpus's 60 YAML files -7.5% / -7.1% / -39.1%; 15,000
+    commented entries of nested mappings and sequences -5.5% / -7.4% /
+    -42.1%; 60,000 scalars -5.7% / -3.9% / -28.6%; a sequence of
+    30,000 records -4.4% / -4.0% / -64.7%.
+  - CSV and TSV, 50,000 rows of 8 columns: -12.3% and -12.1% / 0.0% /
+    -50.0%.
+  On HTML pages and Markdown, within 0.4%.
+- **Scripts and style sheets are checked eight bytes at a time.** Before
+  a script or style sheet is kept as stored code in one copy, its text
+  is checked for characters to drop or change; that check now reads a
+  word at a time and looks at single bytes only in a word that holds a
+  byte below 0x20 other than tab and line feed, 0x7F or 0xC2
+  (`TestVerbatimAsIs` holds it to the byte-at-a-time reading). Same
+  measure, best of 4 rounds: the 9,835 Common Crawl pages of
+  `bench/README.md` 4.7% fewer instructions, the corpus's 48 HTML files
+  2.3%, its 81 Markdown files 0.9%; bytes and allocations unchanged.
+- Both changes leave the output the same, byte for byte: as JSON with
+  spans and without, under two text budgets, as Markdown and as text,
+  over the shared corpus's HTML, Markdown, JSON, JSON Lines, YAML, EPUB,
+  MHTML and subtitle files (562, the held-out ones run and counted
+  only), the fixtures, the 9,835 Common Crawl pages, and synthetic and
+  edge-case JSON, JSON Lines, YAML, CSV and TSV files (carriage
+  returns, control characters, escaped and long keys, paths at the
+  1,024-byte bound).
+
 ## v0.9.1 (2026-12-02)
 
 - **Pins go-fast-core v0.2.3.** The command uses core's
