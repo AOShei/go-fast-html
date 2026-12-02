@@ -52,7 +52,7 @@ func TestDataJSON(t *testing.T) {
 	b := doc.Parts[0].Blocks
 	// A block a member of the top-level value, as written but for line
 	// ends and control characters, with its path and bytes.
-	if len(b) != 3 || b[0].Kind != gofastcore.KindCode || b[0].Attrs[gofastcore.AttrLanguage] != "json" {
+	if len(b) != 3 || b[0].Kind != gofastcore.KindCode || b[0].Language != "json" {
 		t.Fatalf("blocks: %+v", b)
 	}
 	var got []string
@@ -240,7 +240,7 @@ func FuzzData(f *testing.F) {
 				end = l.Offset + l.Length
 				switch bl.Kind {
 				case gofastcore.KindCode:
-					if bl.Attrs[gofastcore.AttrLanguage] != format {
+					if bl.Language != format {
 						t.Fatalf("block %d: %v", i, bl.Attrs)
 					}
 					n := 0

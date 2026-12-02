@@ -147,7 +147,7 @@ func (e *Extractor) subtitles(ctx context.Context, doc *gofastcore.Document, src
 			b.Attrs = map[string]string{gofastcore.AttrStored: gofastcore.StoredMarkupComment}
 		case subtitle.Style:
 			b.Kind = gofastcore.KindCode
-			b.Attrs = map[string]string{gofastcore.AttrStored: gofastcore.StoredStylesheet, gofastcore.AttrLanguage: "css"}
+			b.Language, b.Attrs = "css", map[string]string{gofastcore.AttrStored: gofastcore.StoredStylesheet}
 		case subtitle.Stray:
 			c.stray++
 		}

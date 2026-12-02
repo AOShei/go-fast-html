@@ -354,7 +354,7 @@ func (r *nbReader) metadata(raw json.RawMessage, t *tally) gofastcore.Metadata {
 type fragment struct {
 	html   []byte
 	source func(int) int64
-	lang   string // Attrs[AttrLanguage] of its code blocks
+	lang   string // the Language of its code blocks
 	output string // Attrs[AttrOutput]
 	latex  bool   // its code block is a LaTeX formula
 	hidden bool   // the notebook declares it collapsed
@@ -462,13 +462,13 @@ func (r *nbReader) cell(i int, raw json.RawMessage) error {
 				b.Kind = gofastcore.KindFormula
 				b.Text = strings.TrimSpace(b.Text)
 				b.Spans = nil
-				delete(b.Attrs, gofastcore.AttrLanguage)
+				b.Language = ""
 				setAttr(b, gofastcore.AttrNotation, gofastcore.NotationLaTeX)
 			} else if b.Kind == gofastcore.KindCode && f.lang != "" {
 				if len(f.lang) > blocks.MaxLang {
 					w.res.LanguagesLeftOut++
 				} else {
-					setAttr(b, gofastcore.AttrLanguage, f.lang)
+					b.Language = f.lang
 				}
 			}
 			if f.output != "" {

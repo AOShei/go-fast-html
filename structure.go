@@ -793,14 +793,14 @@ func (s *dSplitter) blockAt(start, end int, anchor string, anchorB []byte, pathE
 	}
 	off := s.m.Source(start)
 	b := gofastcore.Block{Kind: gofastcore.KindCode, Text: text,
-		Attrs: map[string]string{gofastcore.AttrLanguage: s.format},
-		Loc:   gofastcore.Location{Offset: off, Length: s.m.Source(end) - off}}
+		Language: s.format,
+		Loc:      gofastcore.Location{Offset: off, Length: s.m.Source(end) - off}}
 	if s.doc != "" {
-		b.Attrs[AttrDocument] = s.doc
+		setAttr(&b, AttrDocument, s.doc)
 	}
 	b.Loc.Anchor = anchor
 	if pathEnd != "" {
-		b.Attrs[AttrPathEnd] = pathEnd
+		setAttr(&b, AttrPathEnd, pathEnd)
 	}
 	s.part.Blocks = append(s.part.Blocks, b)
 	s.lastEnd = end

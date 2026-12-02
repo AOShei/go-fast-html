@@ -87,7 +87,7 @@ func shape(doc *gofastcore.Document) []string {
 		if o := b.Attrs[AttrOutput]; o != "" {
 			s += "[" + o + "]"
 		}
-		if l := b.Attrs[gofastcore.AttrLanguage]; l != "" {
+		if l := b.Language; l != "" {
 			s += "(" + l + ")"
 		}
 		if b.Display != 0 {
@@ -378,7 +378,7 @@ func TestNotebookReview(t *testing.T) {
 	md["metadata"] = map[string]any{"jupyter": map[string]any{"source_hidden": true}}
 	doc := nbDoc(t, nb(out, md), &gofastcore.Options{Spans: true})
 	for _, b := range doc.Parts[0].Blocks {
-		if b.Attrs[gofastcore.AttrLanguage] == "" && b.DisplayWhole()&gofastcore.DisplayHidden == 0 {
+		if b.Language == "" && b.DisplayWhole()&gofastcore.DisplayHidden == 0 {
 			t.Errorf("not hidden: %q %+v", b.Text, b.Spans)
 		}
 	}

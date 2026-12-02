@@ -199,8 +199,8 @@ func (e *Extractor) dataText(ctx context.Context, doc *gofastcore.Document, src 
 		text.Take(gofastcore.BlockCost + keep)
 		off := m.Source(start)
 		part.Blocks = append(part.Blocks, gofastcore.Block{Kind: gofastcore.KindCode, Text: string(text0[:keep]),
-			Attrs: map[string]string{gofastcore.AttrLanguage: format},
-			Loc:   gofastcore.Location{Offset: off, Length: m.Source(end) - off}})
+			Language: format,
+			Loc:      gofastcore.Location{Offset: off, Length: m.Source(end) - off}})
 		emitted = end
 	}
 	if spent {
