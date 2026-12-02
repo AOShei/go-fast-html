@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- **Requires Go 1.26** (was 1.25), the oldest Go release still supported, as every module of the series now does (go-fast-core's README, Series conventions: the minimum follows Go's supported releases). CI tests Go 1.26 and the latest stable release.
 - **YAML makes a string of a scalar only when it is used; a block's
   path and text are one allocation.** The main reading of a YAML file
   made a string of every scalar, though only keys and the cells of
