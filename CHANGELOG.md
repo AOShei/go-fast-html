@@ -19,10 +19,17 @@
   perf round's data and 9,835 Common Crawl pages, at 9 text budgets:
   only 3 JSON files with `\r\n` line ends changed, at 16 budgets, and
   in each the cut block's `Loc` now gives its text and the count is the
-  lines after it. Unbounded text costs the same: instructions within
-  the noise on every set but the corpus's JSON (+1.2%, YAML +0.4%), an
-  instruction of alignment padding per byte in the unchanged scan for
-  carriage returns and control characters, not in the time.
+  lines after it. The fuzz targets found no other write. Measured with
+  the in-process instruction counter (one worker, the library only,
+  best of 7 rounds against the code before), allocations are the same
+  on every set; instructions +1.2% on the corpus's 91 JSON files, +0.7%
+  on its 22 JSON Lines files, +0.4% on its 60 YAML files, within the
+  noise (under 0.3%, or the 1.5% the front matter set varies by) on the
+  Markdown with front matter, the perf round's synthetic and edge sets
+  and 3,000 Common Crawl pages. The JSON, JSON Lines and YAML figures
+  are an alignment no-op the compiler now places inside the unchanged
+  scan for carriage returns and control characters, one instruction per
+  byte of a block; the time is within the noise.
 
 - **Structured data allocates less for each block, row and cell.** One
   block per member stays the rule (go-fast is not a splitter: blocks
