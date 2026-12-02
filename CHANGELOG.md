@@ -124,6 +124,28 @@
   edge-case JSON, JSON Lines, YAML, CSV and TSV files (carriage
   returns, control characters, escaped and long keys, paths at the
   1,024-byte bound).
+- **Pins go-fast-core v0.2.4; the command writes JSON with
+  `Document.AppendJSON`** (core's README, JSON) in place of a
+  `json.Encoder`, with the same options (no HTML escaping; indented by
+  two spaces for one input, one line per document for several) and the
+  same newline after each document. The JSON is appended to one buffer,
+  reused from one document to the next and let go after a document that
+  leaves it larger than 64 MiB: between documents the command keeps at
+  most that much, as much as the largest JSON written so far below that
+  (the largest JSON of the files below is 84 MiB, indented). The output
+  is the same byte for byte: over the shared corpus's HTML, MHTML,
+  Markdown, EPUB, JSON, JSON Lines, YAML, SRT and WebVTT files, the
+  bench pages and the fixtures (10,397 files, held-out files run and
+  counted only), as JSON with one input and with several, each with
+  spans and without, and as Markdown with one input and with several,
+  standard output, standard error and the exit status are those of the
+  command before. Measured with the processor's instruction counter
+  over the whole process (every thread), the command over the 10,397
+  files as JSON with `GOMAXPROCS=1`, the code before, the code before
+  with only core v0.2.4, and this change in turns, best of 5: 174.71 to
+  117.31 billion instructions (-32.9%): core v0.2.4 alone -0.7%, and
+  `AppendJSON` a further -32.4%. Peak resident memory, least of 5 runs:
+  545.4 to 532.9 MiB, where the runs of one build differ by up to 63 MiB.
 
 ## v0.9.1 (2026-12-02)
 
