@@ -40,6 +40,9 @@ type mpart struct {
 
 	decoded    []byte // body decoded, once it has been
 	overBudget bool   // decoding it would pass the decode budget
+	// own says decoded is a buffer of its own, made by decoding the
+	// transfer encoding, and not body itself (a slice of the input).
+	own bool
 }
 
 // ref is how the part is named: its location, else its Content-ID.
@@ -201,6 +204,7 @@ func (a *mhtmlArchive) data(p *mpart) ([]byte, bool) {
 			p.overBudget = true
 			return nil, false
 		}
+		p.own = true
 	case "", "7bit", "8bit", "binary":
 		// Nothing is decoded: the bytes are the file's.
 		out = p.body
@@ -697,7 +701,14 @@ func (e *Extractor) mhtmlRest(ctx context.Context, a *mhtmlArchive, shown map[in
 			doc.Children = append(doc.Children, opts.ExtractChild(ctx, name, mt, nil, int64(len(p.body))))
 			continue
 		}
-		doc.Children = append(doc.Children, opts.ExtractChild(ctx, name, mt, bytes.NewReader(data), int64(len(data))))
+		// A part decoded from base64 or quoted-printable is handed over
+		// for good; one taken as it is, a slice of the input buffer, is
+		// not.
+		var r io.ReaderAt = bytes.NewReader(data)
+		if p.own {
+			r = gofastcore.OwnedBytes(data)
+		}
+		doc.Children = append(doc.Children, opts.ExtractChild(ctx, name, mt, r, int64(len(data))))
 	}
 	if overBudget > 0 {
 		stored.Warn(gofastcore.SeverityError, gofastcore.WarnLimitExceeded,
