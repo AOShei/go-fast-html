@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## v0.11.0 (2026-12-03)
 
 - **A code block's language is `Block.Language` (go-fast-core v0.3.0, schema 0.4)**, `"language"` on the block in JSON, where it was `Attrs["language"]`: Markdown and HTML code, notebook cells, front matter, JSON and YAML, subtitle style sheets and stored scripts and styles. A block with no other attribute has no `attrs`. Extracting and writing as JSON, on synthetic files: a JSON file of 20,000 members 17.6% faster and 50.8% fewer bytes allocated, one of 100,000 small members 43.4% faster, a YAML document 9.8% faster; two allocations of every three per block are gone. Files cut into tables (records) are unchanged.
 
