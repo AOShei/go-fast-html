@@ -86,6 +86,22 @@ func TestCommandEPUB(t *testing.T) {
 	if !strings.Contains(out, "beside the spine") {
 		t.Errorf("children in Markdown: %q", out)
 	}
+
+	// -children=separate: the document beside the spine is one of its
+	// own, after the book, naming its member and the book.
+	out, _, _ = cli(t, "", "-format", "text", "-children=separate", p)
+	if !strings.Contains(out, "[child 1: x.xhtml in book.epub]") || !strings.Contains(out, "beside the spine") {
+		t.Errorf("-children=separate: %q", out)
+	}
+	out, _, _ = cli(t, "", "-children=separate", p)
+	lines := strings.Split(strings.TrimSpace(out), "\n")
+	var child gofastcore.Document
+	if len(lines) != 2 || json.Unmarshal([]byte(lines[1]), &child) != nil {
+		t.Fatalf("separate JSON: %q", out)
+	}
+	if o := child.Source.Origin; o == nil || o.Path != "1" || o.Parent != "book.epub" || o.Loc.Path != "x.xhtml" || child.Validate() != nil {
+		t.Errorf("child origin %+v", o)
+	}
 }
 
 func TestCommandSubtitles(t *testing.T) {

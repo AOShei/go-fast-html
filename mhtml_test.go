@@ -140,6 +140,12 @@ func TestMHTMLChrome(t *testing.T) {
 	if got := doc.Children[0].Parts[0].Blocks[0].Text; got != "In the frame: café" {
 		t.Fatalf("frame %q", got)
 	}
+	// It stands in the file where its part's body is, still in its
+	// transfer encoding.
+	if o, src := doc.Children[0].Source.Origin, chromeMHTML(); o == nil || o.Loc.Length == 0 ||
+		src[o.Loc.Offset:o.Loc.Offset+o.Loc.Length] != "<p>In the frame: caf=E9</p>" {
+		t.Errorf("frame origin %+v", o)
+	}
 	for _, w := range doc.AllWarnings() {
 		if w.Code == gofastcore.WarnInputExternalReference {
 			t.Fatalf("a resource inside the file counted as external: %+v", w)

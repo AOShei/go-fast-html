@@ -636,11 +636,11 @@ items:
 				} else {
 					c.Warn(gofastcore.SeverityError, gofastcore.WarnChildEncrypted, "encrypted with "+blocksLabel(alg)+"; not opened")
 				}
-				doc.Children = append(doc.Children, c)
+				addMember(doc, c, m)
 				continue
 			}
 			if opts.Child == nil {
-				doc.Children = append(doc.Children, opts.ExtractChild(ctx, name, mt, nil, m.Size))
+				addMember(doc, opts.ExtractChild(ctx, name, mt, nil, m.Size), m)
 				continue
 			}
 			data, err := a.Read(it.Path, decode, -1)
@@ -648,12 +648,12 @@ items:
 				if errors.Is(err, epub.ErrBudget) {
 					childOverBudget++
 				}
-				doc.Children = append(doc.Children, opts.ExtractChild(ctx, name, mt, nil, m.Size))
+				addMember(doc, opts.ExtractChild(ctx, name, mt, nil, m.Size), m)
 				continue
 			}
 			// data is the member read into a buffer of its own for this
 			// call: it is handed over for good.
-			doc.Children = append(doc.Children, opts.ExtractChild(ctx, name, mt, gofastcore.OwnedBytes(data), int64(len(data))))
+			addMember(doc, opts.ExtractChild(ctx, name, mt, gofastcore.OwnedBytes(data), int64(len(data))), m)
 		}
 	}
 	if noData > 0 {
@@ -830,4 +830,20 @@ func markEndnotes(parts []gofastcore.Part, refs []blocks.NoteRef) {
 			}
 		}
 	}
+}
+
+// addMember adds the document of an EPUB's member, which stands in the
+// archive as that member (Source.Origin's Loc.Path, its name as the
+// archive writes it).
+func addMember(doc *gofastcore.Document, c *gofastcore.Document, m *epub.Member) {
+	if c != nil && c.Source.Origin == nil && m != nil && m.Name != "" && !controlIn(m.Name) {
+		c.Source.Origin = &gofastcore.ChildPlace{Loc: gofastcore.Location{Path: m.Name}}
+	}
+	doc.Children = append(doc.Children, c)
+}
+
+// controlIn reports whether s holds a control character, which a
+// location's path may not.
+func controlIn(s string) bool {
+	return strings.IndexFunc(s, func(c rune) bool { return c < 0x20 || c == 0x7F }) >= 0
 }
