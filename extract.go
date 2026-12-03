@@ -629,6 +629,10 @@ type pageConfig struct {
 	// the archive.
 	image    func(src string) (blocks.ImageRef, bool)
 	internal func(ref string) bool
+	// path and link: the page's member in its container, and how a link
+	// is written with the member it names (blocks.Config).
+	path string
+	link func(ref string) string
 	// charset is the caller's transport-layer encoding label.
 	charset string
 	// chapter: the page is a chapter of an EPUB.
@@ -783,7 +787,7 @@ func (e *Extractor) walk(ctx context.Context, page []byte, source func(int) int6
 	// TestNoAliasOfPage), which is given back for the next page.
 	defer tree.Release()
 	res, err := blocks.Walk(ctx, tree.Root, blocks.Config{
-		Spans: opts.Spans, Images: opts.Images, Budget: pc.text, Decode: pc.decode, Source: source, Image: pc.image, Internal: pc.internal,
+		Spans: opts.Spans, Images: opts.Images, Budget: pc.text, Decode: pc.decode, Source: source, Image: pc.image, Internal: pc.internal, Path: pc.path, Link: pc.link,
 		MaxDepth: e.MaxDepth,
 	})
 	if err != nil {

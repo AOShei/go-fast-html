@@ -1,5 +1,14 @@
 # Changelog
 
+## v0.12.0 (2026-12-03)
+
+Source traceability for e-books, on go-fast-core v0.3.3 (`Part.Path`, `Span.Anchor`).
+
+- **An EPUB chapter has its member path, `Part.Path`, and a link inside the publication names the member it points to** (`OEBPS/text/notes.xhtml#note-1`: the path resolved against the chapter, the fragment percent-decoded), in spans, images and table cells: so that it can be followed to the part with that `Path`, and to the block (`Loc.Anchor`) or span (`Span.Anchor`) with that id. A link outside the archive is written as it is. **Changes output**: such links were written as in the file, relative to their chapter.
+- **Endnotes in a chapter of their own take their mark.** A note a declared reference in another chapter points to (as Standard Ebooks gathers them in `endnotes.xhtml`) takes the text of the first such reference in reading order as its `Marker` (`[^1]:` in Markdown), and stays in its chapter, whose file its `Loc` is in. A reference to the page's own member with a fragment is placed as `#id` is. Before, only references within a page were followed: over the shared corpus, every reference to a note but one points to another chapter (dev: 4 in 2 books; held-out, counted only: 162 in 3 books, against 1 within a page).
+- **With `Options.Spans`, an `id` on an element inside a block whose anchor is another is a span's `Anchor`**, over the element's text: an endnote's link back to its reference lands there. `TestEPUBEndnotes` follows every link of a book with endnotes, both ways, to a block or span.
+- Over the shared corpus's HTML family (dev and held-out, held-out run and counted only): by default only EPUBs change (`path` on every chapter; markers in 2 dev and 3 held-out books, whose Markdown shows them); with spans, anchor spans are added in 2 dev HTML pages and 6 MHTML files, every other span the same. Cost on the dev HTML, MHTML and EPUB files: +0.3% instructions (+0.5% with spans), +0.15% bytes allocated (+0.5%).
+
 ## v0.11.1 (2026-12-03)
 
 - **Pins go-fast-core v0.3.1; embedded files read into a buffer of their own are handed over with `OwnedBytes`.** An EPUB's member (read out of the archive) and an MHTML part decoded from base64 or quoted-printable are given to `Options.Child` as `gofastcore.OwnedBytes(data)` instead of `bytes.NewReader(data)`, so that go-fast-pdf reads an embedded PDF in place, without a second copy. An MHTML part taken as it is (7bit, 8bit, binary, or a transfer encoding not decoded) is a slice of the input buffer, which goes back to its pool, and is still handed over with `bytes.NewReader`. The output is unchanged.
