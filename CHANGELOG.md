@@ -1,5 +1,11 @@
 # Changelog
 
+## v0.13.0 (2026-12-03)
+
+- **Every embedded document says where it stands** (`Source.Origin`, go-fast-core v0.4; the source-traceability audit's fix 9): an EPUB's member its name in the archive (`Loc.Path`, `OEBPS/extra.xhtml`); an MHTML file's part the bytes of its body in the file, still in its transfer encoding (`Loc.Offset`/`Length`; none for a part repaired into a copy). Pins go-fast-core v0.4.1.
+- **The command writes embedded documents as documents of their own with `-children=separate`**, each after its file with its `source.origin`; in text and Markdown its first line names it and its parent.
+- Over the shared corpus's HTML-read files (dev and held-out, held-out run and counted only): output the same but for the origins; all 17 EPUB and 28 MHTML embedded documents have one. `TestMHTMLChrome` (the origin is exactly the part's body), the EPUB test, command `TestCommandEPUB`.
+
 ## v0.12.0 (2026-12-03)
 
 Source traceability for e-books, on go-fast-core v0.3.3 (`Part.Path`, `Span.Anchor`).

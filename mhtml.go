@@ -71,6 +71,19 @@ type mhtmlArchive struct {
 	encodings []string
 
 	tooMany, headerCut, tooDeep bool // bounds reached while splitting
+
+	// src is the file, which the parts' bodies are slices of (place).
+	src []byte
+}
+
+// place returns where a part's body is in the file, in its transfer
+// encoding: nothing for a body that is not a slice of the file.
+func (a *mhtmlArchive) place(p *mpart) gofastcore.Location {
+	at := cap(a.src) - cap(p.body)
+	if len(p.body) == 0 || at < 0 || at+len(p.body) > len(a.src) || &a.src[at] != &p.body[0] {
+		return gofastcore.Location{}
+	}
+	return gofastcore.Location{Offset: int64(at), Length: int64(len(p.body))}
 }
 
 // maxMIMEDepth bounds how deeply multipart parts nest in an MHTML file.
@@ -332,7 +345,7 @@ func (e *Extractor) mhtml(ctx context.Context, doc *gofastcore.Document, src []b
 		doc.Warn(gofastcore.SeverityError, gofastcore.WarnLimitExceeded,
 			fmt.Sprintf("the file's header section is longer than %d bytes; the rest of it was not read", maxMIMEHeader))
 	}
-	a := &mhtmlArchive{byLoc: map[string]int{}, byID: map[string]int{}, decode: decode}
+	a := &mhtmlArchive{byLoc: map[string]int{}, byID: map[string]int{}, decode: decode, src: src}
 	ct, ctParams := rfc822.ParamsRelaxed([]byte(fieldValue(h, "Content-Type")))
 	if len(h) == 0 {
 		// No header at all: the file is taken as the page itself.
@@ -692,13 +705,13 @@ func (e *Extractor) mhtmlRest(ctx context.Context, a *mhtmlArchive, shown map[in
 		}
 		name := p.ref()
 		if opts.Child == nil {
-			doc.Children = append(doc.Children, opts.ExtractChild(ctx, name, mt, nil, int64(len(p.body))))
+			a.addPart(doc, opts.ExtractChild(ctx, name, mt, nil, int64(len(p.body))), p)
 			continue
 		}
 		data, ok := a.data(p)
 		if !ok {
 			childOverBudget++
-			doc.Children = append(doc.Children, opts.ExtractChild(ctx, name, mt, nil, int64(len(p.body))))
+			a.addPart(doc, opts.ExtractChild(ctx, name, mt, nil, int64(len(p.body))), p)
 			continue
 		}
 		// A part decoded from base64 or quoted-printable is handed over
@@ -708,7 +721,7 @@ func (e *Extractor) mhtmlRest(ctx context.Context, a *mhtmlArchive, shown map[in
 		if p.own {
 			r = gofastcore.OwnedBytes(data)
 		}
-		doc.Children = append(doc.Children, opts.ExtractChild(ctx, name, mt, r, int64(len(data))))
+		a.addPart(doc, opts.ExtractChild(ctx, name, mt, r, int64(len(data))), p)
 	}
 	if overBudget > 0 {
 		stored.Warn(gofastcore.SeverityError, gofastcore.WarnLimitExceeded,
@@ -726,4 +739,15 @@ func (e *Extractor) mhtmlRest(ctx context.Context, a *mhtmlArchive, shown map[in
 			doc.Warn(w.Severity, w.Code, w.Message)
 		}
 	}
+}
+
+// addPart adds the document of a part, which stands in the file where its
+// body is (Source.Origin).
+func (a *mhtmlArchive) addPart(doc *gofastcore.Document, c *gofastcore.Document, p *mpart) {
+	if c != nil && c.Source.Origin == nil {
+		if loc := a.place(p); loc.Length > 0 {
+			c.Source.Origin = &gofastcore.ChildPlace{Loc: loc}
+		}
+	}
+	doc.Children = append(doc.Children, c)
 }

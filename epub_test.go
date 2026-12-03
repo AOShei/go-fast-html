@@ -171,6 +171,12 @@ func TestEPUB(t *testing.T) {
 	if doc.Children[0].Parts[0].Blocks[0].Text != "Not in the spine." {
 		t.Errorf("child %+v", doc.Children[0])
 	}
+	// Each stands in the archive as its member.
+	for i, want := range []string{"OEBPS/extra.xhtml", "OEBPS/f.otf"} {
+		if o := doc.Children[i].Source.Origin; o == nil || o.Loc.Path != want || o.Part != 0 {
+			t.Errorf("child %d origin %+v", i+1, o)
+		}
+	}
 	if c := doc.Children[1]; c.Source.Name != "f.otf" || len(c.Warnings) != 1 || c.Warnings[0].Code != gofastcore.WarnChildUnsupported {
 		t.Errorf("font child %+v", c)
 	}
