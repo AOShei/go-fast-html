@@ -1,5 +1,9 @@
 # Changelog
 
+## v0.11.1 (2026-12-03)
+
+- **Pins go-fast-core v0.3.1; embedded files read into a buffer of their own are handed over with `OwnedBytes`.** An EPUB's member (read out of the archive) and an MHTML part decoded from base64 or quoted-printable are given to `Options.Child` as `gofastcore.OwnedBytes(data)` instead of `bytes.NewReader(data)`, so that go-fast-pdf reads an embedded PDF in place, without a second copy. An MHTML part taken as it is (7bit, 8bit, binary, or a transfer encoding not decoded) is a slice of the input buffer, which goes back to its pool, and is still handed over with `bytes.NewReader`. The output is unchanged.
+
 ## v0.11.0 (2026-12-03)
 
 - **A code block's language is `Block.Language` (go-fast-core v0.3.0, schema 0.4)**, `"language"` on the block in JSON, where it was `Attrs["language"]`: Markdown and HTML code, notebook cells, front matter, JSON and YAML, subtitle style sheets and stored scripts and styles. A block with no other attribute has no `attrs`. Extracting and writing as JSON, on synthetic files: a JSON file of 20,000 members 17.6% faster and 50.8% fewer bytes allocated, one of 100,000 small members 43.4% faster, a YAML document 9.8% faster; two allocations of every three per block are gone. Files cut into tables (records) are unchanged.

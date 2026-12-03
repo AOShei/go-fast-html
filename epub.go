@@ -1,7 +1,6 @@
 package gofasthtml
 
 import (
-	"bytes"
 	"context"
 	"errors"
 	"fmt"
@@ -628,7 +627,9 @@ items:
 				doc.Children = append(doc.Children, opts.ExtractChild(ctx, name, mt, nil, m.Size))
 				continue
 			}
-			doc.Children = append(doc.Children, opts.ExtractChild(ctx, name, mt, bytes.NewReader(data), int64(len(data))))
+			// data is the member read into a buffer of its own for this
+			// call: it is handed over for good.
+			doc.Children = append(doc.Children, opts.ExtractChild(ctx, name, mt, gofastcore.OwnedBytes(data), int64(len(data))))
 		}
 	}
 	if noData > 0 {
