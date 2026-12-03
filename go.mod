@@ -2,4 +2,4 @@ module github.com/AOShei/go-fast-html
 
 go 1.26.0
 
-require github.com/AOShei/go-fast-core v0.3.1
+require github.com/AOShei/go-fast-core v0.3.3
