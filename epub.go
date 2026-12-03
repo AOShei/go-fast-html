@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"net/url"
 	"path"
 	"strings"
 	"time"
@@ -197,7 +198,8 @@ func (e *Extractor) epub(ctx context.Context, doc *gofastcore.Document, src []by
 		return nil, fmt.Errorf("gofasthtml: the publication has %d chapters: %w", len(pkg.Spine), gofastcore.ErrNoPartsSelected)
 	}
 	maxParts := int(gofastcore.ResolveLimit(int64(opts.Limits.MaxParts), DefaultMaxParts))
-	shown := map[string]bool{} // images a chapter shows
+	shown := map[string]bool{}    // images a chapter shows
+	var noteRefs []blocks.NoteRef // references to notes in other chapters
 	lockedChapters, selected := 0, 0
 	cutShort := false
 	for i, s := range pkg.Spine {
@@ -224,6 +226,9 @@ func (e *Extractor) epub(ctx context.Context, doc *gofastcore.Document, src []by
 		part := gofastcore.Part{Kind: gofastcore.PartChapter, Number: n}
 		textWarned := false // the part says the text budget cut it
 		it, ok := pkg.ByID[s.IDRef]
+		if ok {
+			part.Path = it.Path
+		}
 		switch {
 		case !ok || it.Path == "":
 			part.Warn(gofastcore.SeverityError, gofastcore.WarnPartFailed, "the spine names an item that is not in the manifest")
@@ -237,7 +242,7 @@ func (e *Extractor) epub(ctx context.Context, doc *gofastcore.Document, src []by
 			part.Warn(gofastcore.SeverityError, gofastcore.WarnPartFailed, "the chapter is encrypted and was not read")
 			part.Warn(gofastcore.SeverityError, WarnEncrypted, "encrypted with "+blocksLabel(encrypted[it.Path]))
 		default:
-			cut, err := e.chapter(ctx, a, pkg, it, opts, text, decode, &part, t, shown, locked)
+			cut, err := e.chapter(ctx, a, pkg, it, opts, text, decode, &part, t, shown, locked, &noteRefs)
 			if err != nil {
 				return nil, err
 			}
@@ -294,6 +299,7 @@ func (e *Extractor) epub(ctx context.Context, doc *gofastcore.Document, src []by
 	if len(doc.Parts) == 0 {
 		doc.Parts = append(doc.Parts, emptyChapter())
 	}
+	markEndnotes(doc.Parts, noteRefs)
 
 	// What the publication stores beside its chapters, with the whole
 	// document only.
@@ -420,7 +426,7 @@ func emptyChapter() gofastcore.Part {
 // chapter reads one content document of the spine into part.
 func (e *Extractor) chapter(ctx context.Context, a *epub.Archive, pkg *epub.Package, it *epub.Item, opts *gofastcore.Options,
 	text *gofastcore.TextBudget, decode *gofastcore.DecodeBudget, part *gofastcore.Part, t *tally, shown map[string]bool,
-	locked func(string) string) (textCut bool, err error) {
+	locked func(string) string, refs *[]blocks.NoteRef) (textCut bool, err error) {
 	b, err := a.Read(it.Path, decode, -1)
 	if err != nil {
 		if errors.Is(err, epub.ErrBudget) {
@@ -460,6 +466,23 @@ func (e *Extractor) chapter(ctx context.Context, a *epub.Archive, pkg *epub.Pack
 			p, ok := epub.Resolve(it.Path, ref)
 			return ok && a.Has(p)
 		},
+		// A link to a member of the archive names it, so that it can be
+		// followed to its chapter (Part.Path): "text/notes.xhtml#n1".
+		path: it.Path,
+		link: func(ref string) string {
+			rest, frag, hasFrag := strings.Cut(ref, "#")
+			p, ok := epub.Resolve(it.Path, rest)
+			if !ok || !a.Has(p) {
+				return ref
+			}
+			if !hasFrag {
+				return p
+			}
+			if u, err := url.PathUnescape(frag); err == nil {
+				frag = u
+			}
+			return p + "#" + frag
+		},
 		noDataElsewhere: func() int { return overBudget + encImages },
 	}
 	res, err := e.page(ctx, b, "html", pc, part, t)
@@ -475,6 +498,7 @@ func (e *Extractor) chapter(ctx context.Context, a *epub.Archive, pkg *epub.Pack
 			count(encImages, "image the chapter shows is", "images the chapter shows are")+" encrypted; their data was not read")
 	}
 	if res != nil {
+		*refs = append(*refs, res.NoteRefs...)
 		part.Name = res.Meta.Title
 		if res.TitleCut {
 			part.Warn(gofastcore.SeverityError, gofastcore.WarnLimitExceeded,
@@ -773,4 +797,37 @@ func parseDate(s string) time.Time {
 		}
 	}
 	return time.Time{}
+}
+
+// markEndnotes gives each note that a reference in another chapter points
+// to, and that has no Marker yet, the text of the first such reference in
+// reading order: an EPUB's endnotes, gathered in a chapter of their own.
+// The note stays where it stands, in its chapter, whose file its Loc is
+// in; the reference's link names the note's chapter and id (Part.Path and
+// Loc.Anchor), and so does the note's link back where it has one.
+func markEndnotes(parts []gofastcore.Part, refs []blocks.NoteRef) {
+	if len(refs) == 0 {
+		return
+	}
+	first := make(map[string]string, len(refs))
+	for _, r := range refs {
+		if _, ok := first[r.Target]; !ok {
+			first[r.Target] = r.Text
+		}
+	}
+	for i := range parts {
+		p := &parts[i]
+		if p.Path == "" {
+			continue
+		}
+		for j := range p.Blocks {
+			b := &p.Blocks[j]
+			if b.Kind != gofastcore.KindFootnote || b.Marker != "" || b.Loc.Anchor == "" {
+				continue
+			}
+			if text, ok := first[p.Path+"#"+b.Loc.Anchor]; ok {
+				b.Marker = text
+			}
+		}
+	}
 }

@@ -28,6 +28,14 @@ type Config struct {
 	// counted as an external reference. Both are nil for a page alone.
 	Image    func(src string) (ImageRef, bool)
 	Internal func(ref string) bool
+	// Path is the member the page is in a container (an EPUB chapter's
+	// path), and Link writes a link's address inside the container with
+	// the member it names and its fragment ("text/notes.xhtml#n1"), an
+	// address outside it as it is: so that a link to another part of the
+	// document can be followed (Part.Path). Both are unset for a page
+	// alone.
+	Path string
+	Link func(ref string) string
 	// MaxDepth bounds element nesting, counted through iframe srcdoc
 	// documents into the page; zero means dom.DefaultMaxDepth.
 	MaxDepth int
@@ -69,6 +77,13 @@ type Result struct {
 	// LanguagesLeftOut counts the code blocks whose language is longer
 	// than MaxLang, left out.
 	LanguagesLeftOut int
+	// AnchorSpansLeftOut counts the ids inside a block left with no
+	// anchor span, MaxOpenAnchors being open or waiting for text.
+	AnchorSpansLeftOut int
+	// NoteRefs are the declared note references to a note in another
+	// member of the container (Config.Link), in the order met: an EPUB's
+	// references to its endnotes, which give each its Marker.
+	NoteRefs []NoteRef
 	// Controls counts the control characters with no meaning as text
 	// dropped from the text: of blocks, notes, alt text and metadata
 	// values. White space, line ends and tabs are not counted, nor what
@@ -454,34 +469,59 @@ func (w *walker) own(n *dom.Node) {
 // inline walks an inline element, recording its style, link and anchor.
 func (w *walker) inline(n *dom.Node, style gofastcore.Style) {
 	b := w.buf
+	// The element's id is the block's anchor when the block has none yet;
+	// otherwise, with spans, an HTML element's is the anchor of a span
+	// over its text, so that a link to it lands on its place (an id in SVG
+	// names a part of a picture, for the picture's own use).
+	anchor := w.anchorOf(n)
 	if b.anchor == "" {
-		b.anchor = w.anchorOf(n)
+		b.anchor, anchor = anchor, ""
+	} else if n.NS != dom.HTML {
+		anchor = ""
 	}
 	href := ""
 	if n.NS == dom.HTML && n.Name == "a" {
-		if id := noteRef(n); id != "" {
+		href, _ = n.Attr("href")
+		href = strings.TrimSpace(href)
+		if isNoteRef(n) {
 			text, ok := elementText(n, 64)
 			if !ok || len(text) > 64 {
 				text = "" // not a mark: no Marker
 			}
-			w.noteRefs = append(w.noteRefs, noteRefAt{id: id, text: text, at: -1})
+			// A reference within the page ("#id", or the page's own
+			// member with a fragment) places its note after it; one to
+			// another member gives the note there its Marker.
+			id := ""
+			if len(href) > 1 && href[0] == '#' {
+				id = href[1:]
+			} else if w.cfg.Link != nil && href != "" {
+				target := w.cfg.Link(cleanRef(href))
+				if p, frag, ok := strings.Cut(target, "#"); ok && frag != "" {
+					if p == w.cfg.Path {
+						id = frag
+					} else {
+						w.res.NoteRefs = append(w.res.NoteRefs, NoteRef{Target: target, Text: text})
+					}
+				}
+			}
+			if id != "" {
+				w.noteRefs = append(w.noteRefs, noteRefAt{id: id, text: text, at: -1})
+			}
 		}
-		href, _ = n.Attr("href")
-		href = strings.TrimSpace(href)
 		if isScriptURL(href) {
 			w.res.Active[ActAddress]++
 		}
 		if href != "" && b.href == "" {
-			b.href = cleanRef(href)
+			b.href = w.linkRef(href)
 		}
 	}
 	if href != "" {
-		href = cleanRef(href)
+		href = w.linkRef(href)
 		outer := w.link
 		w.link = href
 		defer func() { w.link = outer }()
 	}
-	if !w.cfg.Spans || style == 0 && href == "" {
+	if !w.cfg.Spans || style == 0 && href == "" && anchor == "" {
 		w.children(n)
 		b.cover(n.Start, n.End)
 		return
@@ -495,6 +535,12 @@ func (w *walker) inline(n *dom.Node, style gofastcore.Style) {
 	if href != "" {
 		linked = b.t.Open(gofastcore.Span{Href: href})
 	}
+	anchored := 0
+	if anchor != "" {
+		if anchored = b.openAnchor(anchor); anchored == 0 {
+			w.res.AnchorSpansLeftOut++
+		}
+	}
 	w.children(n)
 	b.cover(n.Start, n.End)
 	if style != 0 {
@@ -502,6 +548,9 @@ func (w *walker) inline(n *dom.Node, style gofastcore.Style) {
 	}
 	if href != "" {
 		b.t.Close(linked)
+	}
+	if anchored != 0 {
+		b.closeAnchor(anchored)
 	}
 }
 
@@ -841,6 +890,7 @@ func (w *walker) verbatim(n *dom.Node) {
 // verbatimText returns code text as it stands; only a text of nothing
 // but white space is dropped.
 func (b *buf) verbatimText() (string, gofastcore.Display, []gofastcore.Span) {
+	b.closeAnchors()
 	text, spans, display := b.t.Finish()
 	if isBlank(text) {
 		return "", 0, nil

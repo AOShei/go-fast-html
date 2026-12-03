@@ -37,26 +37,31 @@ func isFootnote(n *dom.Node) bool {
 	return false
 }
 
-// noteRef returns the id a declared note reference (an a element whose
-// epub:type is noteref, or whose role is doc-noteref) points to with
-// "#id"; "" when n is none.
-func noteRef(n *dom.Node) string {
-	declared := false
+// isNoteRef reports whether n declares itself a note reference: an a
+// element whose epub:type is noteref, or whose role is doc-noteref.
+func isNoteRef(n *dom.Node) bool {
 	if t, ok := n.Attr("epub:type"); ok && hasField(t, "noteref") {
-		declared = true
+		return true
 	}
-	if r, ok := n.Attr("role"); ok && hasField(r, "doc-noteref") {
-		declared = true
+	r, ok := n.Attr("role")
+	return ok && hasField(r, "doc-noteref")
+}
+
+// NoteRef is a declared note reference to a note in another member of the
+// container: its target, as Config.Link writes it ("member#id"), and its
+// text, the note's mark ("" when it is no mark).
+type NoteRef struct {
+	Target, Text string
+}
+
+// linkRef is a link's address as the output has it: cleaned, and inside a
+// container written with the member it names (Config.Link).
+func (w *walker) linkRef(href string) string {
+	href = cleanRef(href)
+	if w.cfg.Link != nil && href != "" {
+		return w.cfg.Link(href)
 	}
-	if !declared {
-		return ""
-	}
-	href, _ := n.Attr("href")
-	href = strings.TrimSpace(href)
-	if len(href) < 2 || href[0] != '#' {
-		return ""
-	}
-	return href[1:]
+	return href
 }
 
 func hasField(s, f string) bool {

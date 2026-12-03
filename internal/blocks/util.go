@@ -397,8 +397,12 @@ func (w *walker) prose(s string, collapse bool) string {
 }
 
 // anchorOf returns n's id, or for an <a>, its name; an id longer than
-// MaxAnchor is not used, and counted.
+// MaxAnchor is not used, and counted. A reopened element gives none: its
+// id stands once in the source, where the original is.
 func (w *walker) anchorOf(n *dom.Node) string {
+	if n.Reopened {
+		return ""
+	}
 	id, ok := n.Attr("id")
 	if !ok && n.Name == "a" {
 		id, ok = n.Attr("name")

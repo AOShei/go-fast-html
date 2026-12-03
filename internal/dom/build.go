@@ -824,6 +824,7 @@ func (b *builder) reconstruct() {
 		}
 		b.clones--
 		b.afe[i].node = b.insertAt(t, HTML, false, parent, ref, pst, attach)
+		b.afe[i].node.Reopened = true
 	}
 }
 

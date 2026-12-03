@@ -629,6 +629,10 @@ type pageConfig struct {
 	// the archive.
 	image    func(src string) (blocks.ImageRef, bool)
 	internal func(ref string) bool
+	// path and link: the page's member in its container, and how a link
+	// is written with the member it names (blocks.Config).
+	path string
+	link func(ref string) string
 	// charset is the caller's transport-layer encoding label.
 	charset string
 	// chapter: the page is a chapter of an EPUB.
@@ -783,7 +787,7 @@ func (e *Extractor) walk(ctx context.Context, page []byte, source func(int) int6
 	// TestNoAliasOfPage), which is given back for the next page.
 	defer tree.Release()
 	res, err := blocks.Walk(ctx, tree.Root, blocks.Config{
-		Spans: opts.Spans, Images: opts.Images, Budget: pc.text, Decode: pc.decode, Source: source, Image: pc.image, Internal: pc.internal,
+		Spans: opts.Spans, Images: opts.Images, Budget: pc.text, Decode: pc.decode, Source: source, Image: pc.image, Internal: pc.internal, Path: pc.path, Link: pc.link,
 		MaxDepth: e.MaxDepth,
 	})
 	if err != nil {
@@ -836,6 +840,10 @@ func (e *Extractor) report(part *gofastcore.Part, w walked, cut bool, pc pageCon
 	if res.AnchorsLeftOut > 0 {
 		part.Warn(gofastcore.SeverityError, gofastcore.WarnLimitExceeded,
 			count(res.AnchorsLeftOut, "element has an id", "elements have an id")+fmt.Sprintf(" (or an a its name) longer than %d bytes, not used as Loc.Anchor", blocks.MaxAnchor))
+	}
+	if res.AnchorSpansLeftOut > 0 {
+		part.Warn(gofastcore.SeverityError, gofastcore.WarnLimitExceeded,
+			count(res.AnchorSpansLeftOut, "id inside a block has", "ids inside a block have")+fmt.Sprintf(" no anchor span: %d were open, or waiting for text, at once", blocks.MaxOpenAnchors))
 	}
 	if res.Controls > 0 {
 		part.Warn(gofastcore.SeverityInfo, gofastcore.WarnTextControlCharactersRemoved, controlsMessage(res.Controls, "the text"))
