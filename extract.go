@@ -841,6 +841,10 @@ func (e *Extractor) report(part *gofastcore.Part, w walked, cut bool, pc pageCon
 		part.Warn(gofastcore.SeverityError, gofastcore.WarnLimitExceeded,
 			count(res.AnchorsLeftOut, "element has an id", "elements have an id")+fmt.Sprintf(" (or an a its name) longer than %d bytes, not used as Loc.Anchor", blocks.MaxAnchor))
 	}
+	if res.AnchorSpansLeftOut > 0 {
+		part.Warn(gofastcore.SeverityError, gofastcore.WarnLimitExceeded,
+			count(res.AnchorSpansLeftOut, "id inside a block has", "ids inside a block have")+fmt.Sprintf(" no anchor span: %d were open, or waiting for text, at once", blocks.MaxOpenAnchors))
+	}
 	if res.Controls > 0 {
 		part.Warn(gofastcore.SeverityInfo, gofastcore.WarnTextControlCharactersRemoved, controlsMessage(res.Controls, "the text"))
 	}

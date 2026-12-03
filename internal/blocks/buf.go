@@ -17,6 +17,13 @@ type buf struct {
 	start, end int
 	anchor     string
 	href       string // the first link, for a table cell
+	// anchors are the anchor spans open, each with its number (serial
+	// counts them): an anchor marks where its element's text begins, so
+	// its span ends with the first block that has some of that text,
+	// where a style goes on into the next (closeAnchors); that of an
+	// element with no text waits for the text that follows it.
+	anchors []anchorSpan
+	serial  int
 	// controls, when set, counts the control characters add drops:
 	// those with no meaning as text, not white space, line ends or tabs.
 	controls *int
@@ -100,8 +107,59 @@ func (b *buf) add(t string, ws dom.WS, h gofastcore.Display, verbatim bool) {
 // finish returns the block's text, trimmed, with its display reasons and
 // spans.
 func (b *buf) finish() (text string, display gofastcore.Display, spans []gofastcore.Span) {
+	b.closeAnchors()
 	text, spans, display = b.t.Finish()
 	return text, display, spans
+}
+
+type anchorSpan struct {
+	h blocktext.Span
+	n int
+}
+
+// MaxOpenAnchors bounds the anchor spans open, or waiting for text, at
+// once; past it an anchor is left out.
+const MaxOpenAnchors = 64
+
+// openAnchor opens an anchor span, and returns its number for
+// closeAnchor; 0 when MaxOpenAnchors are open.
+func (b *buf) openAnchor(id string) int {
+	if len(b.anchors) >= MaxOpenAnchors {
+		return 0
+	}
+	b.serial++
+	b.anchors = append(b.anchors, anchorSpan{b.t.Open(gofastcore.Span{Anchor: id}), b.serial})
+	return b.serial
+}
+
+// closeAnchor closes the anchor span numbered n at the end of its
+// element, unless the end of a block closed it; one that covers no text
+// yet stays open, for the text that follows.
+func (b *buf) closeAnchor(n int) {
+	for k := len(b.anchors) - 1; k >= 0; k-- {
+		if b.anchors[k].n == n {
+			if len(b.t.OpenText(b.anchors[k].h)) == 0 {
+				return
+			}
+			b.t.Close(b.anchors[k].h)
+			b.anchors = append(b.anchors[:k], b.anchors[k+1:]...)
+			return
+		}
+	}
+}
+
+// closeAnchors closes, at the end of a block, the anchor spans that
+// cover some of its text; the others go on to the next block.
+func (b *buf) closeAnchors() {
+	kept := b.anchors[:0]
+	for _, a := range b.anchors {
+		if len(b.t.OpenText(a.h)) > 0 {
+			b.t.Close(a.h)
+		} else {
+			kept = append(kept, a)
+		}
+	}
+	b.anchors = kept
 }
 
 func isBlank(s string) bool {

@@ -77,6 +77,9 @@ type Result struct {
 	// LanguagesLeftOut counts the code blocks whose language is longer
 	// than MaxLang, left out.
 	LanguagesLeftOut int
+	// AnchorSpansLeftOut counts the ids inside a block left with no
+	// anchor span, MaxOpenAnchors being open or waiting for text.
+	AnchorSpansLeftOut int
 	// NoteRefs are the declared note references to a note in another
 	// member of the container (Config.Link), in the order met: an EPUB's
 	// references to its endnotes, which give each its Marker.
@@ -467,11 +470,14 @@ func (w *walker) own(n *dom.Node) {
 func (w *walker) inline(n *dom.Node, style gofastcore.Style) {
 	b := w.buf
 	// The element's id is the block's anchor when the block has none yet;
-	// otherwise, with spans, it is the anchor of a span over the
-	// element's text, so that a link to it lands on its place.
+	// otherwise, with spans, an HTML element's is the anchor of a span
+	// over its text, so that a link to it lands on its place (an id in SVG
+	// names a part of a picture, for the picture's own use).
 	anchor := w.anchorOf(n)
 	if b.anchor == "" {
 		b.anchor, anchor = anchor, ""
+	} else if n.NS != dom.HTML {
+		anchor = ""
 	}
 	href := ""
 	if n.NS == dom.HTML && n.Name == "a" {
@@ -522,15 +528,18 @@ func (w *walker) inline(n *dom.Node, style gofastcore.Style) {
 	}
 	// The builder keeps the spans' starts true, and gives a block that
 	// ends inside n its part, the next block the rest.
-	var styled, linked, anchored blocktext.Span
+	var styled, linked blocktext.Span
 	if style != 0 {
 		styled = b.t.Open(gofastcore.Span{Style: style})
 	}
 	if href != "" {
 		linked = b.t.Open(gofastcore.Span{Href: href})
 	}
+	anchored := 0
 	if anchor != "" {
-		anchored = b.t.Open(gofastcore.Span{Anchor: anchor})
+		if anchored = b.openAnchor(anchor); anchored == 0 {
+			w.res.AnchorSpansLeftOut++
+		}
 	}
 	w.children(n)
 	b.cover(n.Start, n.End)
@@ -540,8 +549,8 @@ func (w *walker) inline(n *dom.Node, style gofastcore.Style) {
 	if href != "" {
 		b.t.Close(linked)
 	}
-	if anchor != "" {
-		b.t.Close(anchored)
+	if anchored != 0 {
+		b.closeAnchor(anchored)
 	}
 }
 
@@ -881,6 +890,7 @@ func (w *walker) verbatim(n *dom.Node) {
 // verbatimText returns code text as it stands; only a text of nothing
 // but white space is dropped.
 func (b *buf) verbatimText() (string, gofastcore.Display, []gofastcore.Span) {
+	b.closeAnchors()
 	text, spans, display := b.t.Finish()
 	if isBlank(text) {
 		return "", 0, nil

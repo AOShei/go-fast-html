@@ -752,6 +752,7 @@ func (r *nbReader) merge(w walked) {
 	a.ImageBudget += s.ImageBudget
 	a.AnchorsLeftOut += s.AnchorsLeftOut
 	a.LanguagesLeftOut += s.LanguagesLeftOut
+	a.AnchorSpansLeftOut += s.AnchorSpansLeftOut
 	a.Controls += s.Controls
 	a.Images += s.Images
 	a.Stylesheets += s.Stylesheets

@@ -71,6 +71,10 @@ type Node struct {
 	// element it covers the element and everything in it.
 	Display gofastcore.Display
 	WS      WS
+	// Reopened says the element is a formatting element reopened after a
+	// block closed it, as browsers do: a copy, with the original's
+	// attributes, of an element that stands earlier in the source.
+	Reopened bool
 
 	Parent, FirstChild, LastChild, Prev, Next *Node
 

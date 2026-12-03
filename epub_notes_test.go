@@ -1,10 +1,12 @@
 package gofasthtml
 
 import (
+	"context"
 	"strings"
 	"testing"
 
 	"github.com/AOShei/go-fast-core"
+	"github.com/AOShei/go-fast-html/internal/blocks"
 )
 
 // An EPUB's endnotes, gathered in a chapter of their own (as Standard
@@ -80,5 +82,50 @@ func TestEPUBEndnotes(t *testing.T) {
 	}
 	if links != 7 {
 		t.Errorf("%d links inside the publication, want 7 (4 references, 3 links back)", links)
+	}
+}
+
+// An id inside a block is an anchor span over the first text of its
+// element, once: an element left open across blocks gives its anchor to
+// the first block that has some of its text, and not to those after,
+// where its style goes on.
+func TestAnchorSpanOnce(t *testing.T) {
+	src := `<p id=p>A <b id=x><i id=y></p><p>B</p><p>C</p>`
+	doc, err := (&Extractor{}).Extract(context.Background(), strings.NewReader(src), int64(len(src)), &gofastcore.Options{Spans: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := doc.Validate(); err != nil {
+		t.Fatal(err)
+	}
+	var got []string
+	for _, b := range doc.Parts[0].Blocks {
+		for _, s := range b.Spans {
+			if s.Anchor != "" {
+				got = append(got, b.Text[s.Start:s.End]+"#"+s.Anchor)
+			}
+		}
+	}
+	if want := []string{"B#x", "B#y"}; strings.Join(got, " ") != strings.Join(want, " ") {
+		t.Errorf("anchor spans %q, want %q", got, want)
+	}
+}
+
+// Past MaxOpenAnchors ids waiting for text at once, an id is left out,
+// and the part says how many.
+func TestAnchorSpansBounded(t *testing.T) {
+	src := `<p id=p>A ` + strings.Repeat(`<a id=x></a>`, blocks.MaxOpenAnchors+3) + `B</p>`
+	doc, err := (&Extractor{}).Extract(context.Background(), strings.NewReader(src), int64(len(src)), &gofastcore.Options{Spans: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	n := 0
+	for _, s := range doc.Parts[0].Blocks[0].Spans {
+		if s.Anchor != "" {
+			n++
+		}
+	}
+	if n != blocks.MaxOpenAnchors || len(doc.Parts[0].Warnings) != 1 || !strings.Contains(doc.Parts[0].Warnings[0].Message, "3 ids inside a block have no anchor span") {
+		t.Errorf("%d anchor spans, warnings %+v", n, doc.Parts[0].Warnings)
 	}
 }
