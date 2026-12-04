@@ -1,5 +1,10 @@
 # Changelog
 
+## v0.14.2 (2026-12-04)
+
+- **Two scans less for each element**: `isFootnote` reads `epub:type` and `role` in one pass over the attributes, and the white space before an address is skipped by a loop, where `strings.TrimLeft` with a set of characters built the set on every call. 0.7% less time over the benchmark's 9,835 pages (one processor core, in turns, best of five: 6.078 to 6.038 s); their text byte for byte the same.
+- **Where the rest of the time since v0.8.0 goes** (5%, `bench/README.md`): profiled over five runs of each, it is spread thin, with no one place to win it back: core's `blocktext` building each block's text (its own largest function, `appendModes`, 4% of the run, as `Append` was), the attributes read for each element (notes, microdata, anchors, footnotes), and the larger blocks since core v0.4 (each 40 bytes more for its places), which the collector and the caches pay for wherever they land. The lexer has not changed since v0.8.0.
+
 ## v0.14.1 (2026-12-04)
 
 - **Places in the Markdown and text output** (`-loc-markers`, go-fast-core v0.4.2; the source-traceability audit's fix 4): a line before each block that has a place, its part and its location as the JSON gives it (`<!-- loc body 1 offset=1234 length=310 -->` in Markdown, `[loc ...]` in text), so that a chunk of the rendered text keeps its citation. Off by default. Pins go-fast-core v0.4.2; output otherwise unchanged.

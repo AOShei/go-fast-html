@@ -18,19 +18,22 @@ import (
 
 // isFootnote reports whether n declares itself a footnote or endnote.
 func isFootnote(n *dom.Node) bool {
-	if t, ok := n.Attr("epub:type"); ok {
-		for _, f := range strings.Fields(strings.ToLower(t)) {
-			switch f {
-			case "footnote", "endnote", "rearnote":
-				return true
+	// One pass over the attributes, for the two that can say so.
+	for _, a := range n.Attrs {
+		switch a.Name {
+		case "epub:type":
+			for _, f := range strings.Fields(strings.ToLower(a.Value)) {
+				switch f {
+				case "footnote", "endnote", "rearnote":
+					return true
+				}
 			}
-		}
-	}
-	if r, ok := n.Attr("role"); ok {
-		for _, f := range strings.Fields(strings.ToLower(r)) {
-			switch f {
-			case "doc-footnote", "doc-endnote":
-				return true
+		case "role":
+			for _, f := range strings.Fields(strings.ToLower(a.Value)) {
+				switch f {
+				case "doc-footnote", "doc-endnote":
+					return true
+				}
 			}
 		}
 	}
