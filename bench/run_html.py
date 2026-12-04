@@ -51,6 +51,18 @@ def make(tool):
             return t.body.text(separator="\n") if t.body else ""
         return f
     if tool == "markitdown":
+        # markitdown detects file types with magika, an onnxruntime model
+        # whose session starts a thread per core in every process; held to
+        # one thread here, as every other tool's worker is (as in
+        # go-fast-ooxml's bench/batch/run_py.py).
+        import onnxruntime as rt
+        session = rt.InferenceSession
+        def one_thread(*a, **k):
+            so = k.get("sess_options") or rt.SessionOptions()
+            so.intra_op_num_threads = so.inter_op_num_threads = 1
+            k["sess_options"] = so
+            return session(*a, **k)
+        rt.InferenceSession = one_thread
         import io
         from markitdown import MarkItDown, StreamInfo
         md = MarkItDown()
