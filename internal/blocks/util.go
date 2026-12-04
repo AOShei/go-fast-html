@@ -458,7 +458,11 @@ func firstElement(n *dom.Node, name string) *dom.Node {
 }
 
 func hasScheme(s, scheme string) bool {
-	s = strings.TrimLeft(s, " \t\n\r\f")
+	// The white space HTML allows before an address (a loop: TrimLeft with
+	// a set of characters builds the set on every call).
+	for len(s) > 0 && (s[0] == ' ' || s[0] == '\t' || s[0] == '\n' || s[0] == '\r' || s[0] == '\f') {
+		s = s[1:]
+	}
 	return len(s) > len(scheme) && strings.EqualFold(s[:len(scheme)], scheme) && s[len(scheme)] == ':'
 }
 
