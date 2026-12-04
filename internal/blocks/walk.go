@@ -49,8 +49,9 @@ type Result struct {
 	Cut      bool // the text budget ran out; the blocks stop there
 	Active   Acts // active content, by kind
 	External Refs // resources the page loads from elsewhere, by kind
-	// ImageData counts images given as data: URIs whose bytes could not
-	// be decoded.
+	// ImageData counts images whose bytes could not be had: data: URIs
+	// that could not be decoded, and images in the container whose data
+	// could not be read (ImageRef.Data).
 	ImageData int
 	// ImageBudget counts images given as data: URIs that were not
 	// decoded, their bytes passing the decode budget: they have no ID
@@ -118,8 +119,6 @@ const MaxMeta = 64 << 10
 // MaxMetaList bounds the author and the keyword declarations read.
 const MaxMetaList = 256
 
-// MaxLang bounds the length of the html element's lang and of a code
-// block's language; a longer one is left out.
 // MaxMetaName bounds the key a meta element's name makes in
 // Metadata.Extra ("meta." and the name): a longer one is left out.
 const MaxMetaName = 256
@@ -129,6 +128,8 @@ const MaxMetaName = 256
 // for the names not read into a field of their own.
 const ExtraMetaPrefix = "meta."
 
+// MaxLang bounds the length of the html element's lang and of a code
+// block's language; a longer one is left out.
 const MaxLang = 64
 
 // MaxAnchor bounds the length of an id used as Loc.Anchor; a longer id

@@ -213,7 +213,7 @@ func (w *walker) image(n *dom.Node) {
 }
 
 // ImageRef is an image a page refers to that is inside the container the
-// page is in (an EPUB).
+// page is in (an EPUB or an MHTML file).
 type ImageRef struct {
 	ID, MIME string
 	// Data reads the image's bytes, within the decode budget.
@@ -368,6 +368,11 @@ func cleanProse(s string, collapse bool) (string, int) {
 	t, _, _ := b.finish()
 	return t, n
 }
+
+// CleanRef is cleanRef, for a reference made outside the walk: an EPUB
+// link's fragment, percent-decoded, cleaned as an element's id is. s must
+// be valid UTF-8.
+func CleanRef(s string) string { return cleanRef(s) }
 
 // cleanRef drops control characters and surrounding white space from an
 // address or name, which is otherwise left as the source has it. What it
@@ -626,8 +631,8 @@ func verbatimAsIs(s string) bool {
 		x := uint64(t[0]) | uint64(t[1])<<8 | uint64(t[2])<<16 | uint64(t[3])<<24 |
 			uint64(t[4])<<32 | uint64(t[5])<<40 | uint64(t[6])<<48 | uint64(t[7])<<56
 		// Most words have no byte below 0x20, 0x7F or 0xC2 at all
-		// (hasByteBelow and hasZeroByte are exact about whether there is
-		// one); when one has a byte below 0x20, only tab and line feed are
+		// (the test for a byte below 0x20, and hasZeroByte, are exact
+		// about whether there is one); when one has a byte below 0x20, only tab and line feed are
 		// let pass, byte by byte (zeroBytes).
 		const hi = 0x80 * ones
 		odd := hasZeroByte(x^(0x7F*ones)) || hasZeroByte(x^(0xC2*ones))

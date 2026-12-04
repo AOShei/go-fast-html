@@ -16,7 +16,7 @@ On 9,835 real pages from Common Crawl (1.45 GiB). Every tool measured again on 2
 - **markitdown** is held to one thread in each worker: the model it detects file types with (onnxruntime) otherwise starts a thread for each core in every process, so that its "one worker" used 17 cores (231 s, 3,907 s of CPU) and its 24 workers fought over them (100 s before, 17.5 s now). go-fast-ooxml's batch benchmark holds it the same way.
 - **Accuracy.** Measured against the text Chromium shows:
   - Rendered as a browser does, go-fast-html has the highest F1 of all tools: 0.966, against inscriptis 0.956 and selectolax 0.929.
-  - Its `Text()` scores lower (0.875) only because it keeps what a browser does not draw: HTML comments, `title` and `aria-label` text, text the page declares hidden, and images' alt text. That is the series' rule "preserve content", and each of these carries its reason in the output. Its recall, 0.995, is the highest.
+  - Its `Text()` scores lower (0.875) only because it keeps what a browser does not draw: `title` and `aria-label` text, text the page declares hidden, and images' alt text. That is the series' rule "preserve content", and each of these carries its reason in the output. Its recall, 0.995, is the highest.
   - "What a browser shows" is `bench/gohtml` with `GOHTML_VISIBLE=1`: the body's blocks without stored data, declared-hidden blocks, attribute notes or images.
   - The Markdown converters (markitdown, html2text, htmd) score low on precision because they write every link's address into the text.
   - trafilatura extracts only the main content, by design, so its recall is low. It is listed for its speed, not as a like-for-like comparison.
