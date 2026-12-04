@@ -1,5 +1,12 @@
 # Changelog
 
+## v0.14.0 (2026-12-04)
+
+- **Each row of an HTML or Markdown table says where it is** (`Table.RowLocs`; the source-traceability audit's fix 8), as CSV, JSON and YAML rows already did. An HTML row: its `tr` element's bytes and its `id` (`Anchor`); a row the parser implies (cells with no `<tr>`): its cells. A Markdown row: its line, past any block-quote marker; the delimiter row is not a row. `TestHTMLTableRows`, `TestMarkdownTableRows`.
+- **A Markdown table begins at its first line**, where the paragraph it is made from began with link reference definitions (before, its place took them in). An image in a Markdown table cell is placed at its row's line rather than the table's start.
+- The Markdown-to-HTML step writes a line break after each table row, outside the row's span in the offset map (CommonMark and GFM spec output unchanged, normalized as the reference runner does; the extractor reads no text between rows).
+- Over the shared corpus's HTML, EPUB, MHTML and Markdown files (dev and held-out, held-out run and counted only): every table row has a place (611 dev, 838 held-out rows); output otherwise the same but for one dev README's image in a table, now at its row.
+
 ## v0.13.0 (2026-12-03)
 
 - **Every embedded document says where it stands** (`Source.Origin`, go-fast-core v0.4; the source-traceability audit's fix 9): an EPUB's member its name in the archive (`Loc.Path`, `OEBPS/extra.xhtml`); an MHTML file's part the bytes of its body in the file, still in its transfer encoding (`Loc.Offset`/`Length`; none for a part repaired into a copy). Pins go-fast-core v0.4.1.
