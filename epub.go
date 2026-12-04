@@ -8,6 +8,8 @@ import (
 	"path"
 	"strings"
 	"time"
+	"unicode"
+	"unicode/utf8"
 
 	"github.com/AOShei/go-fast-core"
 	"github.com/AOShei/go-fast-html/internal/blocks"
@@ -226,7 +228,9 @@ func (e *Extractor) epub(ctx context.Context, doc *gofastcore.Document, src []by
 		part := gofastcore.Part{Kind: gofastcore.PartChapter, Number: n}
 		textWarned := false // the part says the text budget cut it
 		it, ok := pkg.ByID[s.IDRef]
-		if ok {
+		if ok && !controlIn(it.Path) {
+			// The member is the chapter's place; a name that is no text a
+			// path may be (controlIn) gives none, and the chapter is read.
 			part.Path = it.Path
 		}
 		switch {
@@ -842,8 +846,10 @@ func addMember(doc *gofastcore.Document, c *gofastcore.Document, m *epub.Member)
 	doc.Children = append(doc.Children, c)
 }
 
-// controlIn reports whether s holds a control character, which a
-// location's path may not.
+// controlIn reports whether s is no text a location's path may be: not
+// valid UTF-8, or with a control character (C0, DEL or C1), as
+// go-fast-core's Validate requires of every string. A zip's names may
+// hold any.
 func controlIn(s string) bool {
-	return strings.IndexFunc(s, func(c rune) bool { return c < 0x20 || c == 0x7F }) >= 0
+	return !utf8.ValidString(s) || strings.IndexFunc(s, unicode.IsControl) >= 0
 }

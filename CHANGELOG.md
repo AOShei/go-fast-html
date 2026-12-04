@@ -1,5 +1,10 @@
 # Changelog
 
+## v0.14.4 (2026-12-04)
+
+- An EPUB member whose name holds a C1 control character (U+0080 to U+009F), or is not UTF-8, gives its embedded document no place (`Source.Origin`), as a name with any other control character did: the place broke go-fast-core's `Validate` (the same fault FuzzExtract found in go-fast-msbin). `TestPathControl`.
+- A chapter whose member's name holds a control character (U+0000 among them), or is not UTF-8, is read and given no `Part.Path`: the path broke go-fast-core's `Validate` (found by FuzzEPUB; its input is a seed now).
+
 ## v0.14.3 (2026-12-04)
 
 - Pins go-fast-core v0.4.5: non-ASCII text is cleaned in whole stretches (French text about a fifth faster to clean, CJK text twice as fast); output unchanged (Markdown and text the same as v0.14.2 over the 82 dev files).
