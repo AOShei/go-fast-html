@@ -8,6 +8,9 @@ HERE=$(cd "$(dirname "$0")" && pwd)
 PY=$B/.venv-text/bin/python
 RS=$B/rust-target/release/rshtml
 GO=$HERE/gohtml/gohtml
+# No tool may start a thread pool of its own in each worker (onnxruntime in
+# markitdown's magika, BLAS): every tool gets the workers it is given.
+export OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 MKL_NUM_THREADS=1
 mkdir -p "$R"
 for w in 1 24; do
   for t in go-fast-html selectolax resiliparse bs4-lxml inscriptis html2text markitdown trafilatura rs-html2text rs-htmd; do

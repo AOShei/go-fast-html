@@ -1,4 +1,4 @@
-github.com/AOShei/go-fast-core v0.1.6 h1:c3zN1ffivazMeL8klgWduk09CrSdLUFGVUeHHvDHa6M=
-github.com/AOShei/go-fast-core v0.1.6/go.mod h1:tb4zS0fiQj3cajROZQXB/R4gwiklGWMTNUb+rHbk28M=
-github.com/AOShei/go-fast-html v0.4.4 h1:5EaJNe9cblqBg9EyVj7HoQ2YVwrRuXnuBBHU5F9DqJk=
-github.com/AOShei/go-fast-html v0.4.4/go.mod h1:pIU939Io9BSWSyqcw8gO78LLcmPYQAYcR8Fhn8pwNXY=
+github.com/AOShei/go-fast-core v0.4.2 h1:FRa+VOg0M1fOGDiBOiNF0wOKkWKZpHV4x6wEDR/J+T4=
+github.com/AOShei/go-fast-core v0.4.2/go.mod h1:Rw95D4DhLU7BIiaCP4LBgA5B2Uo6OK1ptEKDIb1P8wY=
+github.com/AOShei/go-fast-html v0.14.1 h1:HTxCIWBFk3A4pjYLsYJ89GLhVk0tI8wMH8PDeYxP9ao=
+github.com/AOShei/go-fast-html v0.14.1/go.mod h1:IVGQ8z1sgTeYk2+mgiILoXFkRY8eVvbEMeHVBc2Sqto=

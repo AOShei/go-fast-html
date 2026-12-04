@@ -12,31 +12,31 @@ Versions: beautifulsoup4 4.15.0, lxml 6.1.3, html2text 2025.4.15, inscriptis 2.7
 
 | Tool | Wall | Against go-fast-html | CPU | Peak memory | Failed | Median | 95th | 99th | Slowest page |
 |---|---|---|---|---|---|---|---|---|---|
-| selectolax (lexbor, C) | 3.77 s | 0.73 times | 3.7 s | 64 MB | 0 | 0.19 ms | 0.81 ms | 1.94 ms | 165 ms |
-| **go-fast-html** | 5.17 s |  | 6.5 s | 70 MB | 7 | 0.30 ms | 1.42 ms | 3.05 ms | 19 ms |
-| resiliparse (lexbor, C++) | 7.35 s | 1.42 times | 7.3 s | 83 MB | 0 | 0.46 ms | 1.74 ms | 3.74 ms | 182 ms |
-| html2text (Rust crate) | 14.84 s | 2.87 times | 14.8 s | 84 MB | 0 | 0.95 ms | 4.13 ms | 9.27 ms | 89 ms |
-| htmd (Rust crate) | 26.68 s | 5.16 times | 26.4 s | 50 MB | 1 | 0.95 ms | 5.58 ms | 25.36 ms | 1824 ms |
-| inscriptis | 33.25 s | 6.43 times | 33.0 s | 107 MB | 0 | 2.22 ms | 9.02 ms | 20.16 ms | 170 ms |
-| html2text (Python) | 71.60 s | 13.84 times | 71.2 s | 82 MB | 0 | 4.74 ms | 20.29 ms | 46.41 ms | 351 ms |
-| BeautifulSoup + lxml | 72.00 s | 13.92 times | 71.7 s | 135 MB | 0 | 4.22 ms | 20.80 ms | 60.65 ms | 444 ms |
-| trafilatura (main content only) | 147.73 s | 28.56 times | 147.2 s | 213 MB | 0 | 7.73 ms | 46.43 ms | 118.72 ms | 1974 ms |
-| markitdown | 234.12 s | 45.26 times | 3938.3 s | 266 MB | 0 | 16.51 ms | 64.53 ms | 134.49 ms | 875 ms |
+| selectolax (lexbor, C) | 3.79 s | 0.65 times | 3.8 s | 49 MB | 0 | 0.19 ms | 0.80 ms | 1.95 ms | 175 ms |
+| **go-fast-html** | 5.84 s |  | 7.4 s | 65 MB | 7 | 0.33 ms | 1.57 ms | 3.52 ms | 21 ms |
+| resiliparse (lexbor, C++) | 7.26 s | 1.24 times | 7.2 s | 83 MB | 0 | 0.45 ms | 1.73 ms | 3.79 ms | 182 ms |
+| html2text (Rust crate) | 14.48 s | 2.48 times | 14.4 s | 83 MB | 0 | 0.94 ms | 4.03 ms | 8.84 ms | 92 ms |
+| htmd (Rust crate) | 26.54 s | 4.54 times | 26.4 s | 53 MB | 1 | 0.94 ms | 5.60 ms | 25.14 ms | 1823 ms |
+| inscriptis | 31.33 s | 5.36 times | 31.2 s | 106 MB | 0 | 2.10 ms | 8.57 ms | 19.27 ms | 170 ms |
+| BeautifulSoup + lxml | 66.63 s | 11.40 times | 66.4 s | 134 MB | 0 | 3.96 ms | 19.51 ms | 54.45 ms | 372 ms |
+| html2text (Python) | 70.08 s | 12.00 times | 69.8 s | 87 MB | 0 | 4.61 ms | 19.75 ms | 45.71 ms | 337 ms |
+| trafilatura (main content only) | 144.34 s | 24.71 times | 143.9 s | 215 MB | 0 | 7.57 ms | 45.66 ms | 116.40 ms | 1999 ms |
+| markitdown | 196.46 s | 33.63 times | 195.7 s | 264 MB | 0 | 13.00 ms | 56.87 ms | 127.85 ms | 820 ms |
 
 ## 24 workers
 
 | Tool | Wall | Against go-fast-html | CPU | Peak memory | Failed | Median | 95th | 99th | Slowest page |
 |---|---|---|---|---|---|---|---|---|---|
-| selectolax (lexbor, C) | 0.48 s | 0.61 times | 7.8 s | 646 MB | 0 | 0.36 ms | 1.99 ms | 5.83 ms | 205 ms |
-| **go-fast-html** | 0.79 s |  | 13.0 s | 286 MB | 7 | 0.87 ms | 5.03 ms | 10.68 ms | 55 ms |
-| resiliparse (lexbor, C++) | 0.84 s | 1.07 times | 15.2 s | 921 MB | 0 | 0.85 ms | 4.12 ms | 10.61 ms | 347 ms |
-| html2text (Rust crate) | 1.35 s | 1.71 times | 26.6 s | 548 MB | 0 | 1.57 ms | 8.23 ms | 20.93 ms | 190 ms |
-| inscriptis | 2.78 s | 3.54 times | 59.1 s | 1,335 MB | 0 | 3.68 ms | 17.21 ms | 38.95 ms | 208 ms |
-| htmd (Rust crate) | 3.51 s | 4.46 times | 42.9 s | 440 MB | 1 | 1.49 ms | 9.47 ms | 48.17 ms | 2218 ms |
-| BeautifulSoup + lxml | 6.33 s | 8.06 times | 134.3 s | 1,902 MB | 0 | 7.08 ms | 39.10 ms | 148.08 ms | 752 ms |
-| html2text (Python) | 6.61 s | 8.41 times | 130.5 s | 1,163 MB | 0 | 8.64 ms | 40.28 ms | 92.79 ms | 664 ms |
-| trafilatura (main content only) | 14.16 s | 18.01 times | 282.7 s | 3,022 MB | 0 | 14.73 ms | 90.39 ms | 222.64 ms | 3821 ms |
-| markitdown | 99.51 s | 126.58 times | 2327.1 s | 4,450 MB | 0 | 119.59 ms | 637.02 ms | 1617.00 ms | 11741 ms |
+| selectolax (lexbor, C) | 0.48 s | 0.56 times | 7.7 s | 652 MB | 0 | 0.35 ms | 1.89 ms | 5.92 ms | 206 ms |
+| resiliparse (lexbor, C++) | 0.83 s | 0.96 times | 15.0 s | 953 MB | 0 | 0.85 ms | 4.36 ms | 10.98 ms | 310 ms |
+| **go-fast-html** | 0.87 s |  | 13.5 s | 316 MB | 7 | 0.89 ms | 5.88 ms | 12.62 ms | 86 ms |
+| html2text (Rust crate) | 1.38 s | 1.59 times | 26.7 s | 568 MB | 0 | 1.56 ms | 8.32 ms | 22.21 ms | 197 ms |
+| inscriptis | 2.89 s | 3.33 times | 59.6 s | 1,330 MB | 0 | 3.70 ms | 17.49 ms | 39.52 ms | 219 ms |
+| htmd (Rust crate) | 3.58 s | 4.13 times | 42.9 s | 422 MB | 1 | 1.50 ms | 9.89 ms | 49.03 ms | 2299 ms |
+| BeautifulSoup + lxml | 6.31 s | 7.28 times | 136.7 s | 1,891 MB | 0 | 7.20 ms | 40.62 ms | 159.96 ms | 768 ms |
+| html2text (Python) | 6.39 s | 7.37 times | 131.7 s | 1,176 MB | 0 | 8.52 ms | 37.97 ms | 87.56 ms | 689 ms |
+| trafilatura (main content only) | 13.90 s | 16.02 times | 283.0 s | 3,029 MB | 0 | 14.60 ms | 90.83 ms | 222.75 ms | 4105 ms |
+| markitdown | 17.52 s | 20.19 times | 375.3 s | 4,371 MB | 0 | 22.97 ms | 112.58 ms | 276.80 ms | 1641 ms |
 
 ## Accuracy
 
