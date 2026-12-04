@@ -72,8 +72,11 @@ type block struct {
 	info               string
 	htmlType           int
 	rows               [][]string // of a table: the header row first
-	task               uint8      // of a task-list item's paragraph: 1 open, 2 done
-	label              string     // of a footnote definition, normalized
+	// lineAt is where each line's text is in the source, of a paragraph
+	// while it is open and of a table after: [start, end) (a row's place).
+	lineAt [][2]int
+	task   uint8  // of a task-list item's paragraph: 1 open, 2 done
+	label  string // of a footnote definition, normalized
 }
 
 // Ref is a link reference definition.
@@ -433,6 +436,9 @@ func (p *parser) addLine() {
 	if t.kind == kHTML {
 		t.lines = append(t.lines, hline{text, p.lineStart + min(p.offset, len(p.line))})
 	}
+	if t.kind == kPara {
+		t.lineAt = append(t.lineAt, [2]int{p.lineStart + min(p.offset, len(p.line)), p.lineStart + len(p.line)})
+	}
 	t.cb.WriteString(sb.String())
 	t.cb.WriteByte('\n')
 	if !p.blank || t.kind == kHTML || t.kind == kCode && t.fenced {
@@ -458,6 +464,17 @@ func (p *parser) finalize(b *block) {
 			b.kind = kRefdefs
 		} else {
 			p.table(b)
+		}
+		if b.kind == kTable {
+			// The lines left after the definitions taken from the front.
+			n := strings.Count(strings.TrimRight(b.content, "\n"), "\n") + 1
+			if len(b.lineAt) >= n {
+				b.lineAt = b.lineAt[len(b.lineAt)-n:]
+			} else {
+				b.lineAt = nil
+			}
+		} else {
+			b.lineAt = nil
 		}
 	case kCode:
 		if b.fenced {

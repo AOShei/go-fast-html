@@ -11,6 +11,7 @@ const (
 )
 
 type tableRow struct {
+	tr     *dom.Node
 	cells  []*dom.Node
 	header bool // in a thead
 }
@@ -46,7 +47,7 @@ func gather(n *dom.Node, header bool, rows *[]tableRow, captions, other *[]*dom.
 		case "tbody", "tfoot", "form":
 			gather(c, header, rows, captions, other)
 		case "tr":
-			row := tableRow{header: header}
+			row := tableRow{tr: c, header: header}
 			for d := c.FirstChild; d != nil; d = d.Next {
 				if d.Type == dom.ElementNode && d.NS == dom.HTML && (d.Name == "td" || d.Name == "th") {
 					row.cells = append(row.cells, d)
@@ -174,6 +175,28 @@ func (w *walker) emitTable(n *dom.Node, rows []tableRow, cells []placed, width i
 		grid[i] = make([]string, width)
 	}
 	t := &gofastcore.Table{Rows: grid}
+	// Each row's place: its tr element's bytes and id.
+	var placedRows bool
+	locs := make([]gofastcore.Location, fit)
+	for i := range locs {
+		if tr := rows[i].tr; tr != nil {
+			end := tr.End
+			if c := rows[i].cells; len(c) > 0 && tr.Start == c[0].Start {
+				// A row the parser implied: no tag of its own, and its
+				// end is the table's; it is its cells.
+				end = c[len(c)-1].End
+			}
+			l := w.loc(tr.Start, end, w.anchorOf(tr))
+			if l.Length == 0 {
+				l.Offset = 0 // no bytes of its own (a row of a srcdoc frame)
+			}
+			locs[i] = l
+			placedRows = placedRows || l != (gofastcore.Location{})
+		}
+	}
+	if placedRows {
+		t.RowLocs = locs
+	}
 	for t.HeaderRows < fit && headerRow(rows[t.HeaderRows]) {
 		t.HeaderRows++
 	}

@@ -211,14 +211,24 @@ func (r *renderer) block(b *block, tight bool) {
 	case kHR:
 		r.gen("<hr />", b.start, b.end)
 	case kTable:
+		// Each row stands for its line of the source, where the parser
+		// kept the lines (a row's place); the rest of the table for the
+		// table's start and end.
 		h := len(r.o.B)
-		r.o.B = append(r.o.B, "<table><thead><tr>"...)
+		rowed := len(b.lineAt) == len(b.rows)+1 // the delimiter row too
+		r.o.B = append(r.o.B, "<table><thead>"...)
+		if rowed {
+			// The table begins at its first line, past any link reference
+			// definitions the paragraph began with.
+			r.o.segs = append(r.o.segs, seg{h, len(r.o.B), b.lineAt[0][0], b.lineAt[0][0], false})
+		}
+		last := b.start
 		for i, row := range b.rows {
 			if i == 1 {
-				r.o.B = append(r.o.B, "</tr></thead><tbody><tr>"...)
-			} else if i > 1 {
-				r.o.B = append(r.o.B, "</tr><tr>"...)
+				r.o.B = append(r.o.B, "</thead><tbody>"...)
 			}
+			rh := len(r.o.B)
+			r.o.B = append(r.o.B, "<tr>"...)
 			cell := "td"
 			if i == 0 {
 				cell = "th"
@@ -233,16 +243,30 @@ func (r *renderer) block(b *block, tight bool) {
 					r.o.B = append(r.o.B, "<td></td>"...)
 				}
 			}
+			r.o.B = append(r.o.B, "</tr>"...)
+			if rowed {
+				at := b.lineAt[i+min(i, 1)] // past the delimiter row
+				r.o.segs = append(r.o.segs, seg{rh, len(r.o.B), at[0], at[1], false})
+				last = at[1]
+			}
+			// A line break outside the row's segment, so that the end of
+			// its tr maps to the end of its line, not the next row's start.
+			r.o.B = append(r.o.B, '\n')
 			if r.full() {
 				break
 			}
 		}
+		t := len(r.o.B)
 		if len(b.rows) > 1 {
-			r.o.B = append(r.o.B, "</tr></tbody></table>"...)
+			r.o.B = append(r.o.B, "</tbody></table>"...)
 		} else {
-			r.o.B = append(r.o.B, "</tr></thead></table>"...)
+			r.o.B = append(r.o.B, "</thead></table>"...)
 		}
-		r.span(h, b.start, b.end)
+		if rowed {
+			r.span(t, last, b.end)
+		} else {
+			r.span(h, b.start, b.end)
+		}
 	}
 }
 
