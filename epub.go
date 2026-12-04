@@ -8,10 +8,9 @@ import (
 	"path"
 	"strings"
 	"time"
-	"unicode"
-	"unicode/utf8"
 
 	"github.com/AOShei/go-fast-core"
+	"github.com/AOShei/go-fast-core/clean"
 	"github.com/AOShei/go-fast-html/internal/blocks"
 	"github.com/AOShei/go-fast-html/internal/epub"
 )
@@ -228,9 +227,9 @@ func (e *Extractor) epub(ctx context.Context, doc *gofastcore.Document, src []by
 		part := gofastcore.Part{Kind: gofastcore.PartChapter, Number: n}
 		textWarned := false // the part says the text budget cut it
 		it, ok := pkg.ByID[s.IDRef]
-		if ok && !controlIn(it.Path) {
+		if ok && gofastcore.PathOK(it.Path) {
 			// The member is the chapter's place; a name that is no text a
-			// path may be (controlIn) gives none, and the chapter is read.
+			// path may be (PathOK) gives none, and the chapter is read.
 			part.Path = it.Path
 		}
 		switch {
@@ -630,7 +629,7 @@ items:
 				return
 			}
 			m, _ := a.Get(it.Path)
-			name := path.Base(it.Path)
+			name := clean.Label(path.Base(it.Path)) // a member's name may hold anything
 			if alg := locked(it.Path); alg != "" {
 				c := gofastcore.New("")
 				c.Source = gofastcore.Source{Name: name, MIME: mt, Size: m.Size}
@@ -840,16 +839,8 @@ func markEndnotes(parts []gofastcore.Part, refs []blocks.NoteRef) {
 // archive as that member (Source.Origin's Loc.Path, its name as the
 // archive writes it).
 func addMember(doc *gofastcore.Document, c *gofastcore.Document, m *epub.Member) {
-	if c != nil && c.Source.Origin == nil && m != nil && m.Name != "" && !controlIn(m.Name) {
+	if c != nil && c.Source.Origin == nil && m != nil && gofastcore.PathOK(m.Name) {
 		c.Source.Origin = &gofastcore.ChildPlace{Loc: gofastcore.Location{Path: m.Name}}
 	}
 	doc.Children = append(doc.Children, c)
-}
-
-// controlIn reports whether s is no text a location's path may be: not
-// valid UTF-8, or with a control character (C0, DEL or C1), as
-// go-fast-core's Validate requires of every string. A zip's names may
-// hold any.
-func controlIn(s string) bool {
-	return !utf8.ValidString(s) || strings.IndexFunc(s, unicode.IsControl) >= 0
 }
