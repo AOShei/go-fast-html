@@ -228,7 +228,9 @@ func (e *Extractor) epub(ctx context.Context, doc *gofastcore.Document, src []by
 		part := gofastcore.Part{Kind: gofastcore.PartChapter, Number: n}
 		textWarned := false // the part says the text budget cut it
 		it, ok := pkg.ByID[s.IDRef]
-		if ok {
+		if ok && !controlIn(it.Path) {
+			// The member is the chapter's place; a name that is no text a
+			// path may be (controlIn) gives none, and the chapter is read.
 			part.Path = it.Path
 		}
 		switch {
