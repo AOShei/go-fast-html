@@ -4,6 +4,8 @@
 
 - An EPUB member whose name holds a C1 control character (U+0080 to U+009F), or is not UTF-8, gives its embedded document no place (`Source.Origin`), as a name with any other control character did: the place broke go-fast-core's `Validate` (the same fault FuzzExtract found in go-fast-msbin). `TestPathControl`.
 - A chapter whose member's name holds a control character (U+0000 among them), or is not UTF-8, is read and given no `Part.Path`: the path broke go-fast-core's `Validate` (found by FuzzEPUB; its input is a seed now).
+- An embedded file of an EPUB is named without the control characters its member's name holds (`Source.Name`, cleaned as every library cleans a name): a C1 control in it broke go-fast-core's `Validate`. `TestEPUBControlInNames` (chapters and embedded files with U+0080 and U+0000 in their names: read, valid, with no path).
+- Pins go-fast-core v0.4.6: paths are checked with its `PathOK`, the one every library uses, in place of the library's own.
 
 ## v0.14.3 (2026-12-04)
 
