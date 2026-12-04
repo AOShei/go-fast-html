@@ -26,13 +26,13 @@ The command `cmd/gofasthtml` prints JSON, Markdown or text for files, directorie
 
 This library produces no running headers and footers itself; `-furniture` is there for the documents other extractors may return as children. Its stored part holds scripts, styles, structured data (JSON-LD, microdata and RDFa values not shown), `<input type=hidden>` values and EPUB images no chapter shows; markup comments are stored data too, kept where they stand. `-stored=markup_comment` shows the comments alone (Outlook's conditional comments, for example), `-stored=macro` the scripts, `-stored=stylesheet` the styles.
 
-**Speed and memory.** On 9,835 pages of a web crawl the library is compared with nine Python and Rust extractors in [`bench/`](bench/README.md). For a batch, memory is reused from one document to the next: the input buffer and the tree's nodes and attributes go back to pools when a page is done, and nothing in a document refers to them (`TestInputReused`). Memory can be traded for speed with Go's garbage collector target, `GOGC` in the environment (or `debug.SetGCPercent` in a program); the command and the library use Go's default, 100, which uses the least memory. On the 9,835 pages (1.45 GiB), each read from disk as a pipeline does (wall time, peak memory):
+**Speed and memory.** On 9,835 pages of a web crawl the library is compared with nine Python and Rust extractors in [`bench/`](bench/README.md). For a batch, memory is reused from one document to the next: the input buffer and the tree's nodes and attributes go back to pools when a page is done, and nothing in a document refers to them (`TestInputReused`). Memory can be traded for speed with Go's garbage collector target, `GOGC` in the environment (or `debug.SetGCPercent` in a program); the command and the library use Go's default, 100, which uses the least memory. On the 9,835 pages (1.45 GiB), each read from disk as a pipeline does (wall time, peak memory; measured with v0.14.1 on 2026-12-04):
 
 | `GOGC` | One worker | Peak | 24 workers | Peak |
 |---|---|---|---|---|
-| 100 (default) | 5.24 s | 65 MB | 0.77 s | 355 MB |
-| 200 | 4.70 s | 91 MB | 0.64 s | 690 MB |
-| 400 | 4.54 s | 210 MB | 0.59 s | 1,008 MB |
+| 100 (default) | 5.50 s | 61 MB | 0.84 s | 338 MB |
+| 200 | 5.14 s | 106 MB | 0.70 s | 619 MB |
+| 400 | 4.92 s | 199 MB | 0.65 s | 1,116 MB |
 
 **Status: v0.14.1 (2026-12-04), on go-fast-core v0.4.2 (schema 0.4).** The changes are in [`CHANGELOG.md`](CHANGELOG.md).
 
