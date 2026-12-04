@@ -1,5 +1,9 @@
 # Changelog
 
+## v0.14.1 (2026-12-04)
+
+- **Places in the Markdown and text output** (`-loc-markers`, go-fast-core v0.4.2; the source-traceability audit's fix 4): a line before each block that has a place, its part and its location as the JSON gives it (`<!-- loc body 1 offset=1234 length=310 -->` in Markdown, `[loc ...]` in text), so that a chunk of the rendered text keeps its citation. Off by default. Pins go-fast-core v0.4.2; output otherwise unchanged.
+
 ## v0.14.0 (2026-12-04)
 
 - **Each row of an HTML or Markdown table says where it is** (`Table.RowLocs`; the source-traceability audit's fix 8), as CSV, JSON and YAML rows already did. An HTML row: its `tr` element's bytes and its `id` (`Anchor`); a row the parser implies (cells with no `<tr>`): its cells. A Markdown row: its line, past any block-quote marker; the delimiter row is not a row. `TestHTMLTableRows`, `TestMarkdownTableRows`.
