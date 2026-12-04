@@ -1,5 +1,9 @@
 # Changelog
 
+## v0.14.3 (2026-12-04)
+
+- Pins go-fast-core v0.4.5: non-ASCII text is cleaned in whole stretches (French text about a fifth faster to clean, CJK text twice as fast); output unchanged (Markdown and text the same as v0.14.2 over the 82 dev files).
+
 ## v0.14.2 (2026-12-04)
 
 - **Two scans less for each element**: `isFootnote` reads `epub:type` and `role` in one pass over the attributes, and the white space before an address is skipped by a loop, where `strings.TrimLeft` with a set of characters built the set on every call. 0.7% less time over the benchmark's 9,835 pages (one processor core, in turns, best of five: 6.078 to 6.038 s); their text byte for byte the same.
