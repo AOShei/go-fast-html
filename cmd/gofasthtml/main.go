@@ -1,13 +1,15 @@
-// Command gofasthtml extracts HTML, Markdown, plain text, EPUB, CSV,
-// TSV, notebooks, JSON, YAML and MHTML files into the shared document model of the go-fast libraries and
-// prints them as JSON, Markdown or plain text.
+// Command gofasthtml extracts HTML, XHTML, Markdown, plain text, EPUB,
+// CSV, TSV, notebooks, JSON, YAML, MHTML, SubRip and WebVTT files into
+// the shared document model of the go-fast libraries and prints them as
+// JSON, Markdown or plain text.
 //
 //	gofasthtml [flags] file-or-directory...
 //
 // The format of each input is decided by its extension (.html, .htm,
 // .md, .markdown, .txt, .epub, .csv, .tsv, .ipynb, .json, .yaml, .mht,
 // .srt, .vtt, ...) and, failing that, by its content: an EPUB's mimetype
-// member, a WebVTT signature, or markup; -as sets it. A directory
+// member, the header of an MHTML file a browser saved, a WebVTT
+// signature, or markup; -as sets it. A directory
 // stands for the HTML, Markdown, text, EPUB, CSV, TSV, notebook, JSON,
 // YAML, MHTML, SubRip and WebVTT files in it and
 // below it; "-" is
@@ -71,7 +73,7 @@ func run(ctx context.Context, args []string, stdin io.Reader, stdout, stderr io.
 		header   = flags.Bool("header", false, "the first row of csv and tsv input is a header row, as the MIME parameter header=present declares")
 		cs       = flags.String("charset", "", "the encoding of every input, as a MIME charset label gives it (windows-1251, shift_jis); a byte order mark overrides it. Give it for text that declares no encoding and whose encoding is not recognised")
 		parts    = flags.String("parts", "", "chapters of an EPUB to read, by number: 3, or 2-5")
-		members  = flags.Int("max-archive-members", 0, "files in an EPUB's archive (0: the default, 100,000; -1: no limit)")
+		members  = flags.Int("max-archive-members", 0, "files in an EPUB's archive, or parts of an MHTML file (0: the default, 100,000; -1: no limit)")
 		output   = flags.String("o", "", "write to this file instead of standard output")
 		images   = flags.String("images", "meta", "pictures: meta (a block for each, with its alternative text), data (the bytes of data: URIs too) or none")
 		spans    = flags.Bool("spans", false, "report bold, italic and the like, and links, as spans")
@@ -86,7 +88,7 @@ func run(ctx context.Context, args []string, stdin io.Reader, stdout, stderr io.
 	renderFlags := gofastcore.AddRenderFlags(flags)
 	flags.Usage = func() {
 		fmt.Fprintln(stderr, "usage: gofasthtml [flags] file-or-directory...")
-		fmt.Fprintln(stderr, "Extracts HTML, Markdown, plain text, EPUB, CSV and TSV. A directory stands for the files of those kinds in it and below it; - is standard input.")
+		fmt.Fprintln(stderr, "Extracts HTML, XHTML, Markdown, plain text, EPUB, CSV, TSV, Jupyter notebooks, JSON, YAML, MHTML, SubRip and WebVTT. A directory stands for the files of those kinds in it and below it; - is standard input.")
 		flags.PrintDefaults()
 	}
 	if err := flags.Parse(args); err != nil {
@@ -154,9 +156,9 @@ func run(ctx context.Context, args []string, stdin io.Reader, stdout, stderr io.
 	extractor := &gofasthtml.Extractor{Format: *as, MaxDepth: *maxDepth, MaxArchiveMembers: *members, Charset: *cs,
 		Delimiter: delimiter, Header: *header, NoQuotes: *noQuotes}
 	// A document an EPUB holds besides its chapters, or an MHTML file
-	// besides its page (a frame), is read too if it is one of the formats
-	// of this library, by its media type; the charset parameter of a text
-	// type is the transport encoding. Anything else is listed only: the
+	// besides its page (a frame), is read too if it is HTML, XHTML,
+	// Markdown, plain text or EPUB, by its media type; the charset
+	// parameter of a text type is the transport encoding. Anything else is listed only: the
 	// command gofast of github.com/AOShei/go-fast reads documents with
 	// files of other formats in them.
 	epubs := &gofasthtml.Extractor{MaxDepth: *maxDepth, MaxArchiveMembers: *members}

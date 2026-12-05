@@ -54,14 +54,31 @@ const (
 //	                          or character references that name no
 //	                          character (&#0;, a surrogate, a number past
 //	                          U+10FFFF), are read as U+FFFD
+//	text.control_characters_removed  control characters with no meaning
+//	                          as text were removed from the text, counted
+//	text.encoding_detected    the input declares no encoding and is not
+//	                          UTF-8; it was read in the encoding its bytes
+//	                          were recognised as
 //	image.unsupported_encoding  image data was asked for and an inline
-//	                          data: image could not be decoded
-//	input.repaired            an EPUB's zip archive has no readable central
-//	                          directory and was read by its local headers
+//	                          data: image could not be decoded, or an
+//	                          EPUB's image could not be read
+//	input.unread_content      MathML formulas with no TeX annotation, their
+//	                          text read as plain text
+//	input.repaired            damage read past or repaired: an EPUB's zip
+//	                          archive with no readable central directory,
+//	                          read by its local headers; rows of CSV or TSV
+//	                          with a quote outside RFC 4180's rules;
+//	                          notebook values of a type not allowed; front
+//	                          matter that is not YAML; a damaged MHTML file;
+//	                          SubRip and WebVTT timings that do not parse,
+//	                          text that is not a cue, a WebVTT file with
+//	                          no signature
 //	input.ambiguous           a member name occurs twice in an EPUB's
 //	                          archive; the first is read
 //	child.encrypted           an embedded document of an EPUB is encrypted
 //	                          and was not opened
+//
+// The README's Warnings section says when each is raised.
 //
 // ErrEncodingUnknown is returned for text that declares no encoding, is
 // not valid UTF-8, and whose bytes are not certainly one of the encodings
@@ -298,12 +315,14 @@ func (e *Extractor) ExtractFile(ctx context.Context, path string, opts *gofastco
 	return e.Extract(ctx, f, st.Size(), &o)
 }
 
-// Extract reads size bytes of HTML, Markdown, plain text, EPUB, csv, tsv
-// or a Jupyter notebook from r,
-// in the format e.Format names or Detect decides from Options.Name and the
-// content, and returns the document. HTML, Markdown and plain text are one
-// part of kind body; an EPUB is a part of kind chapter for each chapter
-// of its spine; csv and tsv are one part of kind sheet, named by the
+// Extract reads size bytes of one of the formats of Formats (HTML, XHTML,
+// Markdown, plain text, EPUB, csv, tsv, a Jupyter notebook, JSON, YAML,
+// MHTML, SubRip, WebVTT) from r, in the format e.Format names or Detect
+// decides from Options.Name and the content, and returns the document.
+// HTML, XHTML, Markdown and plain text are one part of kind body; an
+// EPUB is a part of kind chapter for each chapter of its spine; an MHTML
+// file is one part of kind body, its page, and its other parts are
+// stored images and embedded documents; csv and tsv are one part of kind sheet, named by the
 // file, whose rows are table blocks; a notebook is one part of kind body;
 // JSON and YAML are one part of kind body of code blocks, their text as
 // written; SubRip and WebVTT are one part of kind body, a paragraph per
@@ -397,7 +416,8 @@ func (e *Extractor) extract(ctx context.Context, r io.ReaderAt, size int64, opts
 	switch format {
 	case "html", "xhtml", "md", "txt", "csv", "tsv", "json", "yaml", "ipynb", "srt", "vtt":
 		// What these keep of the input is copied (TestInputReused), so
-		// its buffer goes to the next input. An EPUB's is not reused.
+		// its buffer goes to the next input. An EPUB's or an MHTML file's
+		// is not reused.
 		defer releaseInput(src)
 		var free func()
 		src, free = protect(src)

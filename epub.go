@@ -8,6 +8,7 @@ import (
 	"path"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/AOShei/go-fast-core"
 	"github.com/AOShei/go-fast-core/clean"
@@ -18,7 +19,7 @@ import (
 // Defaults for EPUB.
 const (
 	// DefaultMaxArchiveMembers bounds the number of files in an EPUB's
-	// zip archive.
+	// zip archive, and the number of parts of an MHTML file.
 	DefaultMaxArchiveMembers = 100_000
 	// DefaultMaxParts bounds the chapters read when Limits.MaxParts is
 	// zero.
@@ -453,7 +454,7 @@ func (e *Extractor) chapter(ctx context.Context, a *epub.Archive, pkg *epub.Pack
 			if item, ok := pkg.ByPath[p]; ok {
 				mime = item.MediaType
 			}
-			return blocks.ImageRef{ID: p, MIME: mime, Data: func() ([]byte, bool) {
+			return blocks.ImageRef{ID: memberName(p), MIME: mime, Data: func() ([]byte, bool) {
 				if locked(p) != "" {
 					encImages++
 					return nil, false
@@ -470,19 +471,24 @@ func (e *Extractor) chapter(ctx context.Context, a *epub.Archive, pkg *epub.Pack
 			return ok && a.Has(p)
 		},
 		// A link to a member of the archive names it, so that it can be
-		// followed to its chapter (Part.Path): "text/notes.xhtml#n1".
-		path: it.Path,
+		// followed to its chapter (Part.Path): "text/notes.xhtml#n1". The
+		// fragment, percent-decoded, loses its control characters, as an
+		// element's id does as Loc.Anchor; one that does not decode to
+		// UTF-8 is kept as written. A link outside the archive is as the
+		// walker cleaned it.
+		path: memberName(it.Path),
 		link: func(ref string) string {
 			rest, frag, hasFrag := strings.Cut(ref, "#")
 			p, ok := epub.Resolve(it.Path, rest)
 			if !ok || !a.Has(p) {
 				return ref
 			}
+			p = memberName(p)
 			if !hasFrag {
 				return p
 			}
-			if u, err := url.PathUnescape(frag); err == nil {
-				frag = u
+			if u, err := url.PathUnescape(frag); err == nil && utf8.ValidString(u) {
+				frag = blocks.CleanRef(u)
 			}
 			return p + "#" + frag
 		},
@@ -588,7 +594,7 @@ items:
 		case restNone:
 			continue
 		case restImage:
-			img := &gofastcore.Image{ID: it.Path, MIME: mt}
+			img := &gofastcore.Image{ID: memberName(it.Path), MIME: mt}
 			var cause *int // why the image has no data, counted once it is listed
 			if opts.Images == gofastcore.ImagesData {
 				switch alg := locked(it.Path); alg {
@@ -609,7 +615,7 @@ items:
 				}
 			}
 			b := gofastcore.Block{Kind: gofastcore.KindImage, Image: img,
-				Attrs: map[string]string{gofastcore.AttrStored: StoredManifestItem, gofastcore.AttrName: it.Path}}
+				Attrs: map[string]string{gofastcore.AttrStored: StoredManifestItem, gofastcore.AttrName: img.ID}}
 			if hasProperty(it.Properties, "cover-image") || pkg.Meta["cover"] == it.ID {
 				b.Text = "cover"
 			}
@@ -835,9 +841,21 @@ func markEndnotes(parts []gofastcore.Part, refs []blocks.NoteRef) {
 	}
 }
 
+// memberName is a member's name as the document gives it (an image's ID,
+// a link's target): as the archive writes it when it can be a path
+// (gofastcore.PathOK), else cleaned as every library cleans a name
+// (clean.Label), with no control character. A zip's names may hold any.
+func memberName(name string) string {
+	if gofastcore.PathOK(name) {
+		return name
+	}
+	return clean.Label(name)
+}
+
 // addMember adds the document of an EPUB's member, which stands in the
 // archive as that member (Source.Origin's Loc.Path, its name as the
-// archive writes it).
+// archive writes it); a name PathOK refuses gives no origin, and the
+// document is read all the same.
 func addMember(doc *gofastcore.Document, c *gofastcore.Document, m *epub.Member) {
 	if c != nil && c.Source.Origin == nil && m != nil && gofastcore.PathOK(m.Name) {
 		c.Source.Origin = &gofastcore.ChildPlace{Loc: gofastcore.Location{Path: m.Name}}

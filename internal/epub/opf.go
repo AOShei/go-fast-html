@@ -11,6 +11,7 @@ import (
 	"strings"
 
 	"github.com/AOShei/go-fast-core"
+	"github.com/AOShei/go-fast-core/clean"
 )
 
 // MaxXML bounds the size of container.xml, the package document, the
@@ -216,7 +217,7 @@ func parsePackage(opfPath string, b []byte) *Package {
 					p.Meta[name] = attr(t, "content")
 				}
 			case "item":
-				it := Item{ID: attr(t, "id"), Href: attr(t, "href"), MediaType: strings.ToLower(strings.TrimSpace(attr(t, "media-type"))), Properties: attr(t, "properties")}
+				it := Item{ID: attr(t, "id"), Href: attr(t, "href"), MediaType: clean.Label(strings.ToLower(attr(t, "media-type"))), Properties: attr(t, "properties")}
 				if path, ok := Resolve(opfPath, it.Href); ok && it.Href != "" {
 					it.Path = path
 				}
