@@ -93,7 +93,7 @@ func TestCorpus(t *testing.T) {
 				}
 				fopts := *opts
 				fopts.Name = ent.Name() // .jsonl is JSON Lines
-				doc, err, panicked, timedOut := corpusExtract(path, format, &fopts)
+				doc, panicked, timedOut, err := corpusExtract(path, format, &fopts)
 				switch {
 				case panicked != "":
 					c.panics++
@@ -157,7 +157,7 @@ func TestCorpus(t *testing.T) {
 }
 
 // corpusExtract extracts one file within 10 s, recovering a panic.
-func corpusExtract(path, format string, opts *gofastcore.Options) (doc *gofastcore.Document, err error, panicked string, timedOut bool) {
+func corpusExtract(path, format string, opts *gofastcore.Options) (doc *gofastcore.Document, panicked string, timedOut bool, err error) {
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
 	type result struct {
@@ -179,11 +179,11 @@ func corpusExtract(path, format string, opts *gofastcore.Options) (doc *gofastco
 	select {
 	case r := <-done:
 		if errors.Is(r.err, context.DeadlineExceeded) {
-			return nil, nil, "", true
+			return nil, "", true, nil
 		}
-		return r.doc, r.err, r.panic, false
+		return r.doc, r.panic, false, r.err
 	case <-time.After(12 * time.Second):
-		return nil, nil, "", true
+		return nil, "", true, nil
 	}
 }
 
