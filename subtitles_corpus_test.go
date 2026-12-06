@@ -49,7 +49,7 @@ func TestSubtitleCorpus(t *testing.T) {
 				if set != "dev" {
 					name = fmt.Sprintf("held-out file %d", c.files)
 				}
-				doc, err, panicked, timedOut := corpusExtract(path, format, opts)
+				doc, panicked, timedOut, err := corpusExtract(path, format, opts)
 				switch {
 				case panicked != "":
 					c.panics++
