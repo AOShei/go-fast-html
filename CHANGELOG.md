@@ -9,6 +9,7 @@ Memory held in proportion to the limits, not to what a small file stands for (`T
 - **An iframe srcdoc document is parsed where it is, not copied.** Each level of srcdoc documents nested in each other was held twice, in its attribute and in a copy for the parser. With the text limit at 4 MiB and the decode limit at its default (1 GiB), 200 levels held 1,844 MiB, from 3,322; with a decode limit of 256 MiB, 548 MiB, from 795.
 - **A notebook's attached image is decoded once however many times its cell shows it.** Its base64 was cleaned of white space and decoded at each image that shows it, before the decode budget was asked: an attachment of 1 MiB shown 1,601 times took 2.8 and 3.3 s under the decode limit. Each showing still takes the image's size from the decode budget, as before; the data is decoded at the first and shared after. 12 and 13 ms. `TestAmplification` (notebook attachment shown 1601 times).
 - Output unchanged: the benchmark's 9,835 pages, with and without spans, and the dev corpus's HTML, Markdown, EPUB, MHTML, JSON, JSONL, YAML and subtitle files (419) under no limit, text limits of 4 KiB, 64 KiB and 1 MiB and decode limits of 64 KiB and 1 MiB, with and without spans and image data, give the same JSON and text. Instructions, one thread: the 9,835 pages 1.7% fewer (1.6% with spans) and 7.5% fewer allocations (7.0%); the dev Markdown file 1.4% fewer (3.4% with spans), HTML page 1.4% (1.8%), EPUB the same.
+- Pins go-fast-core v0.4.9, for `limittest` (tests only).
 
 ## v0.14.5 (2026-12-05)
 
