@@ -1,0 +1,19 @@
+# Fuzz targets the nightly workflow runs, one per line:
+#   <package> <target> [build tags]
+# Each runs for 20 minutes a night, going on from what earlier nights
+# found (.github/workflows/nightly.yml). A fuzz target in the code that
+# is not listed here is warned of there.
+. FuzzEPUB
+. FuzzExtract
+. FuzzCSV
+. FuzzNotebook
+. FuzzData
+. FuzzMHTML
+. FuzzSubtitles
+. FuzzDetect
+./internal/css FuzzParse
+./internal/dom FuzzParse
+./internal/lexer FuzzLexer
+./internal/md FuzzMarkdown
+./internal/jsonscan FuzzScan
+./internal/yaml FuzzParser
