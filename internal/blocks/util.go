@@ -472,18 +472,25 @@ func hasScheme(s, scheme string) bool {
 }
 
 // isScriptURL reports a javascript: or vbscript: address. Browsers strip
-// tabs and newlines from addresses before reading the scheme.
+// tabs and newlines from addresses before reading the scheme. Only the
+// address's start is read, the white space before it and as long as
+// "javascript:" with what is stripped: the time it takes does not grow
+// with the address.
 func isScriptURL(s string) bool {
-	if !strings.ContainsAny(s, "\t\n\r") {
-		return hasScheme(s, "javascript") || hasScheme(s, "vbscript")
+	i := 0
+	for i < len(s) && (s[i] == ' ' || s[i] == '\t' || s[i] == '\n' || s[i] == '\r' || s[i] == '\f') {
+		i++
 	}
-	s = strings.Map(func(r rune) rune {
-		if r == '\t' || r == '\n' || r == '\r' {
-			return -1
+	var b [len("javascript:")]byte
+	n := 0
+	for ; i < len(s) && n < len(b); i++ {
+		if c := s[i]; c != '\t' && c != '\n' && c != '\r' {
+			b[n] = c
+			n++
 		}
-		return r
-	}, s)
-	return hasScheme(s, "javascript") || hasScheme(s, "vbscript")
+	}
+	p := string(b[:n])
+	return hasScheme(p, "javascript") || hasScheme(p, "vbscript")
 }
 
 func loadsResource(rel string) bool {

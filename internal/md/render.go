@@ -328,11 +328,20 @@ func taskItem(p *block) {
 }
 
 // inline renders the inline content s, walking the tree without
-// recursion, since emphasis can nest as deep as the text is long.
+// recursion, since emphasis can nest as deep as the text is long. It
+// stops at the size limit, as a block does, closing what is open: what a
+// paragraph writes is not bounded by its source (a link reference's
+// address is written at each link that uses it).
 func (r *renderer) inline(s string) {
 	root := inlines(s, r.refs, r.gfm, r.noteLabel, &r.o.Replaced)
 	n := root.first
 	for n != nil {
+		if r.full() {
+			for p := n.parent; p != nil && p != root; p = p.parent {
+				r.close(p)
+			}
+			return
+		}
 		switch n.kind {
 		case iText:
 			r.esc(n.text, false)

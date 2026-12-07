@@ -745,12 +745,21 @@ func (e *Extractor) page(ctx context.Context, src []byte, format string, pc page
 			return nil, err
 		}
 		// The HTML the Markdown becomes counts as decoded bytes.
+		// The renderer stops at the limit between two pieces of inline
+		// content, so that the last piece written can go past it.
 		h := d.Render(int(min(max(decode.Left(), 0), math.MaxInt32)))
-		decode.Take(int64(len(h.B)))
-		if h.Cut && !cut {
-			cut = true
-			part.Warn(gofastcore.SeverityError, gofastcore.WarnLimitExceeded,
-				gofastcore.DecodeLimitMessage("while the Markdown was rendered; the rest was not read"))
+		took := decode.Take(int64(len(h.B)))
+		if !cut {
+			switch {
+			case h.Cut:
+				cut = true
+				part.Warn(gofastcore.SeverityError, gofastcore.WarnLimitExceeded,
+					gofastcore.DecodeLimitMessage("while the Markdown was rendered; the rest was not read"))
+			case !took:
+				cut = true
+				part.Warn(gofastcore.SeverityError, gofastcore.WarnLimitExceeded,
+					gofastcore.DecodeLimitMessage("by the HTML the Markdown became"))
+			}
 		}
 		page = h.B
 		source = func(i int) int64 { return m.Source(h.Source(i)) }
