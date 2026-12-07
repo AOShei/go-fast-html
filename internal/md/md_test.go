@@ -139,3 +139,34 @@ func FuzzMarkdown(f *testing.F) {
 		}
 	})
 }
+
+// TestRenderCutInParagraph: the renderer stops at its limit within a
+// paragraph, not only between blocks, and closes what is open there. A
+// link reference's address is written at each link that uses it, so that
+// what a paragraph writes is not bounded by its source.
+func TestRenderCutInParagraph(t *testing.T) {
+	dest := "/" + strings.Repeat("a", 1000)
+	src := "[r]: " + dest + "\n\n*x" + strings.Repeat(" [y][r]", 1000) + "*\n\nnext\n"
+	d, err := Parse(context.Background(), src)
+	if err != nil {
+		t.Fatal(err)
+	}
+	const limit = 10000
+	h := d.Render(limit)
+	if !h.Cut {
+		t.Fatal("not cut")
+	}
+	// The limit is checked before each piece of inline content: what is
+	// written past it is the last piece, a link's start tag, and the
+	// tags closing what is open.
+	if len(h.B) > limit+len(`<a href="`+dest+`">`)+len("</a></em></p>\n") {
+		t.Fatalf("%d bytes written under a limit of %d", len(h.B), limit)
+	}
+	got := strings.ReplaceAll(string(h.B), "\n", "")
+	if !strings.HasPrefix(got, "<p><em>x ") || !strings.HasSuffix(got, "</em></p>") || strings.Contains(got, "next") {
+		t.Fatalf("cut as %q ... %q", got[:20], got[len(got)-40:])
+	}
+	if strings.Count(got, "<a ") != strings.Count(got, "</a>") {
+		t.Fatal("a link left open")
+	}
+}

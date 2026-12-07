@@ -9,6 +9,7 @@ import (
 	"context"
 	"strings"
 	"unicode/utf8"
+	"unsafe"
 
 	"github.com/AOShei/go-fast-core"
 	"github.com/AOShei/go-fast-core/blocktext"
@@ -179,6 +180,9 @@ type walker struct {
 	// span over its text has it: an image there links to it, with or
 	// without spans.
 	link string
+	// lastHref is the last address linkRef was given, as the page has
+	// it, and lastRef what it made of it.
+	lastHref, lastRef string
 	// metaNames counts the names of meta elements in Extra.
 	metaNames int
 	// footnoteIDs: the id of each footnote block, by its index;
@@ -512,12 +516,12 @@ func (w *walker) inline(n *dom.Node, style gofastcore.Style) {
 		if isScriptURL(href) {
 			w.res.Active[ActAddress]++
 		}
-		if href != "" && b.href == "" {
-			b.href = w.linkRef(href)
-		}
 	}
 	if href != "" {
 		href = w.linkRef(href)
+		if b.href == "" {
+			b.href = href
+		}
 		outer := w.link
 		w.link = href
 		defer func() { w.link = outer }()
@@ -680,7 +684,13 @@ func (w *walker) srcdoc(n *dom.Node, doc string) {
 	if doc == "" {
 		return
 	}
-	tree, err := dom.Parse(w.ctx, []byte(doc), dom.Options{MaxDepth: limit - base})
+	// The document is parsed where it is, not copied: the parser does not
+	// write into what it reads (the tests give it the page in memory that
+	// faults on a write), and its tree shares doc's memory as the page's
+	// tree shares the page's, which nothing kept may share. Each level of
+	// srcdoc documents nested in each other is then held once, in the
+	// attribute of the level above, not twice.
+	tree, err := dom.Parse(w.ctx, unsafe.Slice(unsafe.StringData(doc), len(doc)), dom.Options{MaxDepth: limit - base})
 	if err != nil {
 		w.stop = true
 		return

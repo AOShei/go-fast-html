@@ -581,9 +581,9 @@ func (r *nbReader) attachments(i int, att map[string]map[string]json.RawMessage)
 			if !strings.HasPrefix(mime, "image/") || bundle[mime] == nil {
 				continue
 			}
-			value := r.multiline(bundle[mime])
+			im := &nbImage{mime: mime, value: r.multiline(bundle[mime]), size: -1}
 			ref := blocks.ImageRef{ID: attachmentID(i, name), MIME: mime, Data: func() ([]byte, bool) {
-				return r.imageBytes(mime, value)
+				return r.imageBytes(im)
 			}}
 			seen[name] = found{ref, true}
 			return ref, true
@@ -605,29 +605,50 @@ func attachmentID(i int, name string) string {
 	return fmt.Sprintf("cell-%d/attachment:%s", i+1, name)
 }
 
+// nbImage is an attached image, decoded once however many times its cell
+// shows it.
+type nbImage struct {
+	mime, value string
+	// size is what decoding it takes from the decode budget, -1 until
+	// it is known; data and ok are what it decoded to, once done.
+	size     int64
+	data     []byte
+	ok, done bool
+}
+
 // imageBytes decodes an image of the notebook within the decode budget:
-// base64, or the text of an SVG image.
-func (r *nbReader) imageBytes(mime, value string) ([]byte, bool) {
-	if mime == "image/svg+xml" {
-		if !r.decode.Take(int64(len(value))) {
-			r.attachOver++
-			return nil, false
+// base64, or the text of an SVG image. Each time the image is shown its
+// size is taken from the budget, as each image block has its data; the
+// data is decoded the first time and shared by every block after.
+func (r *nbReader) imageBytes(im *nbImage) ([]byte, bool) {
+	if im.size < 0 {
+		im.size = int64(len(im.value))
+		if im.mime != "image/svg+xml" {
+			clean := strings.Map(func(c rune) rune {
+				if c == ' ' || c == '\t' || c == '\n' || c == '\r' || c == '\f' {
+					return -1
+				}
+				return c
+			}, im.value)
+			im.value = strings.TrimRight(clean, "=")
+			im.size = int64(base64.RawStdEncoding.DecodedLen(len(im.value)))
 		}
-		return []byte(value), true
 	}
-	clean := strings.Map(func(c rune) rune {
-		if c == ' ' || c == '\t' || c == '\n' || c == '\r' || c == '\f' {
-			return -1
-		}
-		return c
-	}, value)
-	clean = strings.TrimRight(clean, "=")
-	if !r.decode.Take(int64(base64.RawStdEncoding.DecodedLen(len(clean)))) {
+	if !r.decode.Take(im.size) {
 		r.attachOver++
 		return nil, false
 	}
-	d, err := base64.RawStdEncoding.DecodeString(clean)
-	return d, err == nil
+	if !im.done {
+		if im.mime == "image/svg+xml" {
+			im.data, im.ok = []byte(im.value), true
+		} else {
+			d, err := base64.RawStdEncoding.DecodeString(im.value)
+			im.data, im.ok = d, err == nil
+		}
+		im.done = true
+		im.value = ""
+	}
+	return im.data, im.ok
 }
 
 // outputs makes the fragments of a code cell's outputs. Consecutive

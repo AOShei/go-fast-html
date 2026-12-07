@@ -58,13 +58,20 @@ type NoteRef struct {
 }
 
 // linkRef is a link's address as the output has it: cleaned, and inside a
-// container written with the member it names (Config.Link).
+// container written with the member it names (Config.Link). The address
+// last made is made again from the same address without a copy: an a
+// element the parser reopens in each paragraph, or the links a Markdown
+// reference stands for, share one, however long it is.
 func (w *walker) linkRef(href string) string {
-	href = cleanRef(href)
-	if w.cfg.Link != nil && href != "" {
-		return w.cfg.Link(href)
+	if href != "" && href == w.lastHref {
+		return w.lastRef
 	}
-	return href
+	ref := cleanRef(href)
+	if w.cfg.Link != nil && ref != "" {
+		ref = w.cfg.Link(ref)
+	}
+	w.lastHref, w.lastRef = href, ref
+	return ref
 }
 
 func hasField(s, f string) bool {
