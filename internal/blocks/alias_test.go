@@ -6,7 +6,7 @@ import (
 	"testing"
 	"unsafe"
 
-	"github.com/AOShei/go-fast-html/internal/dom"
+	"github.com/go-fast-docs/go-fast-html/internal/dom"
 )
 
 // TestNoAliasOfPage: the tree's strings share the page's memory (the

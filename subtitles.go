@@ -9,10 +9,10 @@ import (
 	"unicode"
 	"unicode/utf8"
 
-	"github.com/AOShei/go-fast-core"
-	"github.com/AOShei/go-fast-core/charset"
-	"github.com/AOShei/go-fast-html/internal/blocks"
-	"github.com/AOShei/go-fast-html/internal/subtitle"
+	"github.com/go-fast-docs/go-fast-core"
+	"github.com/go-fast-docs/go-fast-core/charset"
+	"github.com/go-fast-docs/go-fast-html/internal/blocks"
+	"github.com/go-fast-docs/go-fast-html/internal/subtitle"
 )
 
 // maxSubtitleAttr bounds a cue's attribute values (timings as written,

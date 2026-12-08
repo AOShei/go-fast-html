@@ -8,9 +8,9 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/AOShei/go-fast-core"
-	"github.com/AOShei/go-fast-core/charset"
-	"github.com/AOShei/go-fast-html/internal/yaml"
+	"github.com/go-fast-docs/go-fast-core"
+	"github.com/go-fast-docs/go-fast-core/charset"
+	"github.com/go-fast-docs/go-fast-html/internal/yaml"
 )
 
 // AttrDocument is the number of the YAML document (from 1) a block is

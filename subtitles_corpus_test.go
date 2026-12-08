@@ -12,8 +12,8 @@ import (
 	"testing"
 	"unicode"
 
-	"github.com/AOShei/go-fast-core"
-	"github.com/AOShei/go-fast-core/charset"
+	"github.com/go-fast-docs/go-fast-core"
+	"github.com/go-fast-docs/go-fast-core/charset"
 )
 
 // TestSubtitleCorpus extracts every srt and vtt file of the public

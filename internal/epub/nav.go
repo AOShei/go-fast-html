@@ -5,7 +5,7 @@ import (
 	"encoding/xml"
 	"strings"
 
-	"github.com/AOShei/go-fast-html/internal/dom"
+	"github.com/go-fast-docs/go-fast-html/internal/dom"
 )
 
 // Entry is one entry of the table of contents.

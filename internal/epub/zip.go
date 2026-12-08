@@ -11,8 +11,8 @@ import (
 	"fmt"
 	"io"
 
-	"github.com/AOShei/go-fast-core"
-	"github.com/AOShei/go-fast-core/ziprecover"
+	"github.com/go-fast-docs/go-fast-core"
+	"github.com/go-fast-docs/go-fast-core/ziprecover"
 )
 
 var (

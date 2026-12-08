@@ -11,7 +11,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/AOShei/go-fast-core"
+	"github.com/go-fast-docs/go-fast-core"
 )
 
 // reviewWithin extracts src as format and fails when that takes longer

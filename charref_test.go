@@ -4,7 +4,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/AOShei/go-fast-core"
+	"github.com/go-fast-docs/go-fast-core"
 )
 
 // A character reference that names no character (&#0;, a surrogate, a

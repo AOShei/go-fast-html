@@ -5,7 +5,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/AOShei/go-fast-core"
+	"github.com/go-fast-docs/go-fast-core"
 )
 
 func TestFrontMatterYAML(t *testing.T) {

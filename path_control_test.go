@@ -4,7 +4,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/AOShei/go-fast-core"
+	"github.com/go-fast-docs/go-fast-core"
 )
 
 // Members whose names hold a control character (U+0080 here, U+0000 in

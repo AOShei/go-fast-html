@@ -10,10 +10,10 @@ import (
 	"strings"
 	"time"
 
-	"github.com/AOShei/go-fast-core"
-	"github.com/AOShei/go-fast-core/charset"
-	"github.com/AOShei/go-fast-html/internal/blocks"
-	"github.com/AOShei/go-fast-html/internal/yaml"
+	"github.com/go-fast-docs/go-fast-core"
+	"github.com/go-fast-docs/go-fast-core/charset"
+	"github.com/go-fast-docs/go-fast-html/internal/blocks"
+	"github.com/go-fast-docs/go-fast-html/internal/yaml"
 )
 
 // Front matter: the block of metadata at the start of a Markdown file,

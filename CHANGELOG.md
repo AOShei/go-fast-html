@@ -1,5 +1,11 @@
 # Changelog
 
+## v0.15.0 (2026-12-08)
+
+- **The module moved to `github.com/go-fast-docs/go-fast-html`**, with the repository, which is now in the go-fast-docs organisation. Import it by its new path. Earlier versions stay available under the old path, `github.com/AOShei/go-fast-html`, from the Go module proxy.
+- Pins go-fast-core v0.5.0, the same move for core: its types now come from `github.com/go-fast-docs/go-fast-core`, which is why the minor version goes up. The documents the library returns are unchanged.
+- The command's note for an embedded file it does not read, which points to the command gofast and appears in the document's warnings, names `github.com/go-fast-docs/go-fast`.
+
 ## v0.14.6 (2026-12-07)
 
 Memory held in proportion to the limits, not to what a small file stands for (`TestAmplification`, on go-fast-core's `limittest`: each case read under a limit of 4 and of 16 MiB, its heap held to 16 times the limit and 32 MiB). Its cases about the text limit set `Limits.MaxDecodedBytes` to the same limit: the decode limit is the documented bound on what is held decoded (an EPUB member, an embedded document, a srcdoc document, the HTML a Markdown document becomes). Peak heap below at 4 and 16 MiB.

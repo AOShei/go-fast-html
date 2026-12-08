@@ -3,7 +3,7 @@ package gofasthtml
 import (
 	"testing"
 
-	"github.com/AOShei/go-fast-core"
+	"github.com/go-fast-docs/go-fast-core"
 )
 
 // tableOf returns the first table of a document.

@@ -6,7 +6,7 @@ import (
 	"unicode"
 	"unicode/utf8"
 
-	"github.com/AOShei/go-fast-core/entity"
+	"github.com/go-fast-docs/go-fast-core/entity"
 )
 
 type ikind uint8

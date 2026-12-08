@@ -1,8 +1,8 @@
 package blocks
 
 import (
-	"github.com/AOShei/go-fast-core"
-	"github.com/AOShei/go-fast-html/internal/dom"
+	"github.com/go-fast-docs/go-fast-core"
+	"github.com/go-fast-docs/go-fast-html/internal/dom"
 	"strings"
 )
 

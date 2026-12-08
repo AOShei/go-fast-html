@@ -5,8 +5,8 @@ import (
 	"strings"
 	"sync"
 
-	"github.com/AOShei/go-fast-html/internal/css"
-	"github.com/AOShei/go-fast-html/internal/lexer"
+	"github.com/go-fast-docs/go-fast-html/internal/css"
+	"github.com/go-fast-docs/go-fast-html/internal/lexer"
 )
 
 // Defaults for Options.
