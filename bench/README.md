@@ -4,7 +4,7 @@ go-fast-html is measured against the HTML text extractors data and AI pipelines 
 
 ## What the comparison shows
 
-On 9,835 real pages from Common Crawl (1.45 GiB). Every tool measured again on 2026-12-05, go-fast-html at v0.14.4 (go-fast-core v0.4.6; v0.14.5 changes EPUB member names and media types, not the text of pages).
+On 9,835 real pages from Common Crawl (1.45 GiB). Every tool measured again on 2026-12-05, go-fast-html at v0.14.4 (go-fast-core v0.4.6; v0.14.5 changes EPUB member names and media types, not the text of pages). `gohtml` now builds v0.15.0, the first release at github.com/go-fast-docs; the figures here are those of v0.14.4.
 
 - **Speed.** With one worker, go-fast-html reads them in 5.5 s.
   - selectolax, a parser written in C on the lexbor engine, is faster (3.8 s).
