@@ -6,7 +6,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/AOShei/go-fast-core"
+	"github.com/go-fast-docs/go-fast-core"
 )
 
 func TestTextBudget(t *testing.T) {

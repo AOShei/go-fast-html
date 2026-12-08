@@ -9,12 +9,12 @@ import (
 	"unicode"
 	"unicode/utf8"
 
-	"github.com/AOShei/go-fast-core"
-	"github.com/AOShei/go-fast-core/blocktext"
-	"github.com/AOShei/go-fast-core/charset"
-	"github.com/AOShei/go-fast-core/clean"
-	"github.com/AOShei/go-fast-core/entity"
-	"github.com/AOShei/go-fast-html/internal/blocks"
+	"github.com/go-fast-docs/go-fast-core"
+	"github.com/go-fast-docs/go-fast-core/blocktext"
+	"github.com/go-fast-docs/go-fast-core/charset"
+	"github.com/go-fast-docs/go-fast-core/clean"
+	"github.com/go-fast-docs/go-fast-core/entity"
+	"github.com/go-fast-docs/go-fast-html/internal/blocks"
 )
 
 // MaxText bounds the text of one cue or block: past it the text is cut,

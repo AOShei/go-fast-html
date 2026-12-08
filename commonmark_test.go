@@ -12,8 +12,8 @@ import (
 	"testing"
 	"unicode/utf8"
 
-	"github.com/AOShei/go-fast-core/entity"
-	"github.com/AOShei/go-fast-html/internal/md"
+	"github.com/go-fast-docs/go-fast-core/entity"
+	"github.com/go-fast-docs/go-fast-html/internal/md"
 )
 
 // TestCommonMarkSpec renders the examples of the CommonMark spec with the

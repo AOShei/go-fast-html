@@ -6,7 +6,7 @@ import (
 	"testing"
 	"unicode/utf8"
 
-	gofastcore "github.com/AOShei/go-fast-core"
+	gofastcore "github.com/go-fast-docs/go-fast-core"
 )
 
 // A line break takes the white space before it off the text. Under CSS

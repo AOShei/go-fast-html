@@ -9,7 +9,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/AOShei/go-fast-core"
+	"github.com/go-fast-docs/go-fast-core"
 )
 
 // mhtOf is an MHTML file of a page and the parts given, each written

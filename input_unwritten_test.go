@@ -8,7 +8,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/AOShei/go-fast-core"
+	"github.com/go-fast-docs/go-fast-core"
 )
 
 // TestCleanCodeLeavesInput: cleanCode writes nothing into the text it is

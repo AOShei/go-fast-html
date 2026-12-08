@@ -10,9 +10,9 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/AOShei/go-fast-core"
-	"github.com/AOShei/go-fast-html/internal/blocks"
-	"github.com/AOShei/go-fast-html/internal/epub"
+	"github.com/go-fast-docs/go-fast-core"
+	"github.com/go-fast-docs/go-fast-html/internal/blocks"
+	"github.com/go-fast-docs/go-fast-html/internal/epub"
 )
 
 // warnings lists the warnings of a code in the document and its parts,

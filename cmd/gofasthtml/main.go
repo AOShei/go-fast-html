@@ -38,8 +38,8 @@ import (
 	"strings"
 	"unicode/utf8"
 
-	"github.com/AOShei/go-fast-core"
-	"github.com/AOShei/go-fast-html"
+	"github.com/go-fast-docs/go-fast-core"
+	"github.com/go-fast-docs/go-fast-html"
 )
 
 func main() {
@@ -159,7 +159,7 @@ func run(ctx context.Context, args []string, stdin io.Reader, stdout, stderr io.
 	// besides its page (a frame), is read too if it is HTML, XHTML,
 	// Markdown, plain text or EPUB, by its media type; the charset
 	// parameter of a text type is the transport encoding. Anything else is listed only: the
-	// command gofast of github.com/AOShei/go-fast reads documents with
+	// command gofast of github.com/go-fast-docs/go-fast reads documents with
 	// files of other formats in them.
 	epubs := &gofasthtml.Extractor{MaxDepth: *maxDepth, MaxArchiveMembers: *members}
 	opts.Child = func(ctx context.Context, name, mediatype string, r io.ReaderAt, size int64, o *gofastcore.Options) (*gofastcore.Document, error) {

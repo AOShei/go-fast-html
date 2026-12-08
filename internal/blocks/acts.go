@@ -1,6 +1,6 @@
 package blocks
 
-import "github.com/AOShei/go-fast-core"
+import "github.com/go-fast-docs/go-fast-core"
 
 // Act is a kind of active content, as input.active_content names it.
 type Act uint8

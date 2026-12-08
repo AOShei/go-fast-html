@@ -5,8 +5,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/AOShei/go-fast-core"
-	"github.com/AOShei/go-fast-html/internal/blocks"
+	"github.com/go-fast-docs/go-fast-core"
+	"github.com/go-fast-docs/go-fast-html/internal/blocks"
 )
 
 // An EPUB's endnotes, gathered in a chapter of their own (as Standard

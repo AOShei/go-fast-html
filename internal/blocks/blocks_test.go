@@ -6,8 +6,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/AOShei/go-fast-core"
-	"github.com/AOShei/go-fast-html/internal/dom"
+	"github.com/go-fast-docs/go-fast-core"
+	"github.com/go-fast-docs/go-fast-html/internal/dom"
 )
 
 func walk(t *testing.T, src string, cfg Config) *Result {

@@ -10,7 +10,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/AOShei/go-fast-core"
+	"github.com/go-fast-docs/go-fast-core"
 )
 
 // nb is a notebook of format version 4.5 with these cells.

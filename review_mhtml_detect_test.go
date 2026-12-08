@@ -3,7 +3,7 @@ package gofasthtml
 import (
 	"testing"
 
-	"github.com/AOShei/go-fast-core"
+	"github.com/go-fast-docs/go-fast-core"
 )
 
 // Review finding: mhtml.go:203 (isMHTML) and :480-482 (mhtmlMetadata)

@@ -7,7 +7,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/AOShei/go-fast-core"
+	"github.com/go-fast-docs/go-fast-core"
 )
 
 // FuzzExtract runs the whole extractor on arbitrary input under small

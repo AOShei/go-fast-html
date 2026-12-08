@@ -3,8 +3,8 @@ package blocks
 import (
 	"strings"
 
-	"github.com/AOShei/go-fast-core"
-	"github.com/AOShei/go-fast-html/internal/dom"
+	"github.com/go-fast-docs/go-fast-core"
+	"github.com/go-fast-docs/go-fast-html/internal/dom"
 )
 
 // math reads a MathML formula. With a TeX annotation (<annotation

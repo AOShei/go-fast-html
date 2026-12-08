@@ -14,10 +14,10 @@ import (
 	"strings"
 	"unicode/utf8"
 
-	"github.com/AOShei/go-fast-core"
-	"github.com/AOShei/go-fast-core/charset"
-	"github.com/AOShei/go-fast-core/rfc822"
-	"github.com/AOShei/go-fast-html/internal/blocks"
+	"github.com/go-fast-docs/go-fast-core"
+	"github.com/go-fast-docs/go-fast-core/charset"
+	"github.com/go-fast-docs/go-fast-core/rfc822"
+	"github.com/go-fast-docs/go-fast-html/internal/blocks"
 )
 
 // maxMIMEHeader bounds the header section of an MHTML file and of each of

@@ -16,11 +16,11 @@ import (
 	"strings"
 	"unicode/utf8"
 
-	"github.com/AOShei/go-fast-core"
-	"github.com/AOShei/go-fast-html/internal/blocks"
-	"github.com/AOShei/go-fast-html/internal/dom"
-	"github.com/AOShei/go-fast-html/internal/jsonscan"
-	"github.com/AOShei/go-fast-html/internal/md"
+	"github.com/go-fast-docs/go-fast-core"
+	"github.com/go-fast-docs/go-fast-html/internal/blocks"
+	"github.com/go-fast-docs/go-fast-html/internal/dom"
+	"github.com/go-fast-docs/go-fast-html/internal/jsonscan"
+	"github.com/go-fast-docs/go-fast-html/internal/md"
 )
 
 // AttrOutput is the Block.Attrs key that marks a block made from the

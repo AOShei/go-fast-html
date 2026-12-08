@@ -9,7 +9,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/AOShei/go-fast-core"
+	"github.com/go-fast-docs/go-fast-core"
 )
 
 // buildEPUB writes an EPUB archive: the mimetype first, stored, then the
