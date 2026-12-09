@@ -54,10 +54,6 @@ type Result struct {
 	// that are not read, by kind (a data: picture of an img or SVG image
 	// is read, as an image block).
 	Inline Refs
-	// ScriptAddresses counts the javascript: and vbscript: addresses of a
-	// src, action, formaction or data attribute: their code is not given
-	// (a link's is its address, with Config.Spans).
-	ScriptAddresses int
 	// ImageData counts images whose bytes could not be had: data: URIs
 	// that could not be decoded, and images in the container whose data
 	// could not be read (ImageRef.Data).
@@ -956,10 +952,6 @@ func (w *walker) script(n *dom.Node) {
 	switch {
 	case typ == "" || strings.Contains(typ, "javascript") || strings.Contains(typ, "ecmascript") || typ == "module" || typ == "text/jscript" || typ == "text/livescript":
 		w.res.Active[ActScript]++
-	case strings.Contains(typ, "vbscript"):
-		// VBScript (text/vbscript), which Internet Explorer ran.
-		lang = "vbscript"
-		w.res.Active[ActScript]++
 	case strings.Contains(typ, "json"):
 		// JSON-LD, or another JSON data island: data a page carries for
 		// programs, not code to run.
@@ -967,7 +959,14 @@ func (w *walker) script(n *dom.Node) {
 		w.storedCode(n, "json", gofastcore.StoredStructuredData)
 		return
 	default:
+		// Any other type: VBScript (text/vbscript, which Internet
+		// Explorer ran), or a script for a program on the page to read.
+		// It is counted as a script, as stored.
 		lang = ""
+		if strings.Contains(typ, "vbscript") {
+			lang = "vbscript"
+		}
+		w.res.Active[ActScript]++
 	}
 	w.srcRef(n, "src", RefScript)
 	w.storedCode(n, lang, gofastcore.StoredMacro)
@@ -1148,21 +1147,47 @@ func (w *walker) field(n *dom.Node, value string, ws dom.WS) {
 	w.later(blk)
 }
 
-// activeAttrs counts event handler attributes and javascript: addresses.
+// activeAttrs counts event handler attributes and javascript: and
+// vbscript: addresses, and stores the code the page holds in them (see
+// attrCode): an event handler's, and the address of a src, action,
+// formaction or data attribute (a link's address is given as its link).
 func (w *walker) activeAttrs(n *dom.Node) {
 	for _, a := range n.Attrs {
 		if strings.HasPrefix(a.Name, "on") && len(a.Name) > 2 {
 			w.res.Active[ActHandler]++
+			w.attrCode(n, a.Name, a.Value, a.ValStart, a.ValEnd, "javascript")
 			continue
 		}
 		switch a.Name {
 		case "src", "action", "formaction", "data":
 			if isScriptURL(a.Value) {
-				w.res.Active[ActAddress]++
-				w.res.ScriptAddresses++
+				w.res.Active[ActResource]++
+				lang := "javascript"
+				if hasScheme(strings.TrimSpace(a.Value), "vbscript") {
+					lang = "vbscript"
+				}
+				w.attrCode(n, a.Name, a.Value, a.ValStart, a.ValEnd, lang)
 			}
 		}
 	}
+}
+
+// attrCode stores the code an attribute of n holds, as written, as a
+// script's is: a code block in the stored part, Attrs["stored"] macro,
+// Attrs["name"] the attribute's name, Loc the attribute's value.
+func (w *walker) attrCode(n *dom.Node, name, value string, start, end int, lang string) {
+	if w.stop {
+		return
+	}
+	b := w.newBuf()
+	b.add(value, dom.Pre, 0, true)
+	text, _, _ := b.verbatimText()
+	if text == "" {
+		return
+	}
+	w.store(gofastcore.Block{Kind: gofastcore.KindCode, Text: text, Language: lang,
+		Attrs: map[string]string{gofastcore.AttrStored: gofastcore.StoredMacro, gofastcore.AttrName: strings.Clone(name)},
+		Loc:   w.loc(start, end, w.anchorOf(n))})
 }
 
 // srcRef counts a resource of the given kind the element loads from

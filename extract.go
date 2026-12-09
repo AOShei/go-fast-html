@@ -41,9 +41,10 @@ const (
 // (part.no_text, part.image_only, part.failed, limit.exceeded):
 //
 //	input.active_content      the page has scripts, event handler attributes
-//	                          or javascript: addresses; script text is read
-//	                          as data into the stored part, and nothing is
-//	                          run (core's ActiveContentMessage)
+//	                          or javascript: addresses; their code is read
+//	                          as data into the stored part (a link's is its
+//	                          address), and nothing is run (core's
+//	                          ActiveContentMessage)
 //	input.external_reference  the page loads resources from elsewhere:
 //	                          pictures, stylesheets, scripts, frames, a
 //	                          refresh to another address, a form's target;
@@ -63,10 +64,8 @@ const (
 //	                          data: image could not be decoded, or an
 //	                          EPUB's image could not be read
 //	input.unread_content      MathML formulas with no TeX annotation, their
-//	                          text read as plain text; code not read as
-//	                          text (event handler attributes, javascript:
-//	                          addresses of a resource or form); resources
-//	                          given in a data: address and not read
+//	                          text read as plain text; resources given in a
+//	                          data: address and not read
 //	input.repaired            damage read past or repaired: an EPUB's zip
 //	                          archive with no readable central directory,
 //	                          read by its local headers; rows of CSV or TSV
@@ -874,14 +873,10 @@ func (e *Extractor) report(part *gofastcore.Part, w walked, cut bool, pc pageCon
 	if res.Controls > 0 {
 		part.Warn(gofastcore.SeverityInfo, gofastcore.WarnTextControlCharactersRemoved, controlsMessage(res.Controls, "the text"))
 	}
-	// Worded as go-fast-xml words MathML it reads as plain text. Code the
-	// page holds and that is not read as text is counted here, as
-	// input.active_content is info only for code read into the stored
-	// part: event handlers, and script addresses that are not a link's.
+	// Worded as go-fast-xml words MathML it reads as plain text. What the
+	// page gives in a data: address and is not read is counted too.
 	unread := append([]gofastcore.Unread{
 		{N: res.MathML, One: "MathML formula (its text kept as plain text)", Many: "MathML formulas (their text kept as plain text)"},
-		{N: res.Active[blocks.ActHandler], One: "event handler attribute (its code not read)", Many: "event handler attributes (their code not read)"},
-		{N: res.ScriptAddresses, One: "javascript: or vbscript: address of a resource or form (its code not read)", Many: "javascript: or vbscript: addresses of resources or forms (their code not read)"},
 	}, res.Inline.Unread()...)
 	if msg := gofastcore.UnreadContentMessage(unread); msg != "" {
 		part.Warn(gofastcore.SeverityWarning, gofastcore.WarnInputUnreadContent, msg)

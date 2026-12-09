@@ -6,10 +6,11 @@ import "github.com/go-fast-docs/go-fast-core"
 type Act uint8
 
 const (
-	ActScript  Act = iota // a script element in JavaScript or VBScript: its text is stored
-	ActHandler            // an event handler attribute (onclick)
-	ActAddress            // a javascript: or vbscript: address
-	ActFile               // a script file of an EPUB or MHTML, not read
+	ActScript   Act = iota // a script element that does not hold JSON: its text is stored
+	ActHandler             // an event handler attribute (onclick): its code is stored
+	ActAddress             // a link's javascript: or vbscript: address (a, area href)
+	ActResource            // a javascript: or vbscript: address of a resource or form: stored
+	ActFile                // a script file of an EPUB or MHTML, not read
 	NumActs
 )
 
@@ -27,8 +28,9 @@ func (a *Acts) Add(o *Acts) {
 func (a *Acts) Items() []gofastcore.Active {
 	return []gofastcore.Active{
 		{N: a[ActScript], One: "script", Many: "scripts", Stored: true},
-		{N: a[ActHandler], One: "event handler attribute", Many: "event handler attributes"},
+		{N: a[ActHandler], One: "event handler attribute", Many: "event handler attributes", Stored: true},
 		{N: a[ActAddress], One: "address that runs a script (javascript:, vbscript:)", Many: "addresses that run a script (javascript:, vbscript:)"},
+		{N: a[ActResource], One: "javascript: or vbscript: address of a resource or form", Many: "javascript: or vbscript: addresses of resources or forms", Stored: true},
 		{N: a[ActFile], One: "script file", Many: "script files"},
 	}
 }

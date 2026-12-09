@@ -570,25 +570,28 @@ func TestActiveContentMessage(t *testing.T) {
 			got = append(got, w.Severity.String()+": "+w.Message)
 		}
 	}
-	want := "info: 2 scripts (read as text into the stored part), 1 address that runs a script (javascript:, vbscript:), 1 event handler attribute; none of it is run"
+	want := "info: 2 scripts (read as text into the stored part), 1 address that runs a script (javascript:, vbscript:), 1 event handler attribute (read as text into the stored part); none of it is run"
 	if len(got) != 1 || got[0] != want {
 		t.Errorf("got %q\nwant %q", got, want)
 	}
 }
 
-// TestActiveContentUnread: input.active_content is info because a
-// script's code is read as text into the stored part; code the page holds
-// and that is not read as text is counted in input.unread_content
-// (warning) on its part: event handler attributes, javascript: and
-// vbscript: addresses of a src, action, formaction or data attribute (a
-// link's is its address, with spans), and resources given in a data:
-// address that are not read (a script's, an object's, a plug-in's, a
-// frame's, a stylesheet's). A script loaded from an outside address is an
-// outside reference, not unread content. A VBScript script is a script,
-// stored with its language; an applet names a plug-in outside the page.
-func TestActiveContentUnread(t *testing.T) {
+// TestActiveContentCode: input.active_content is info because the code
+// the page holds is read as text into the stored part: a script's, an
+// event handler attribute's, and a javascript: or vbscript: address's of
+// a src, action, formaction or data attribute (a link's is its address,
+// with spans), each a code block with Attrs["stored"] macro, the
+// attribute's name in Attrs["name"] and its value as Loc. Any script that
+// does not hold JSON is counted, a VBScript one stored with its language.
+// What the page gives in a data: address and does not read is counted in
+// input.unread_content (warning) on its part: a script's, an object's, a
+// plug-in's, a frame's, a stylesheet's. A script loaded from an outside
+// address is an outside reference, not unread content; an applet names a
+// plug-in outside the page.
+func TestActiveContentCode(t *testing.T) {
 	src := `<head><link rel=stylesheet href="data:text/css,p{}"><script src="data:text/javascript,a()"></script>` +
-		`<script src="https://example.com/x.js"></script><script type="text/vbscript">MsgBox "hi"</script></head>` +
+		`<script src="https://example.com/x.js"></script><script type="text/vbscript">MsgBox "hi"</script>` +
+		`<script type="text/x-template"><p>{{x}}</p></script></head>` +
 		`<body onload="init()"><p onclick="f()" onmouseover="g()"><a href="javascript:h()">x</a></p>` +
 		`<form action="javascript:send()"><button formaction="vbscript:go">Go</button></form><iframe src="javascript:k()"></iframe>` +
 		`<iframe src="data:text/html,<p>inner"></iframe><object data="data:application/x-shockwave-flash;base64,QUJD">fallback</object>` +
@@ -609,7 +612,8 @@ func TestActiveContentUnread(t *testing.T) {
 			unread = append(unread, w.Severity.String()+": "+w.Message)
 		}
 	}
-	want := []string{"info: 4 addresses that run a script (javascript:, vbscript:), 3 event handler attributes, 3 scripts (read as text into the stored part); none of it is run"}
+	want := []string{"info: 4 scripts (read as text into the stored part), 3 event handler attributes (read as text into the stored part), " +
+		"3 javascript: or vbscript: addresses of resources or forms (read as text into the stored part), 1 address that runs a script (javascript:, vbscript:); none of it is run"}
 	if strings.Join(active, "|") != strings.Join(want, "|") {
 		t.Errorf("active:\n got %q\nwant %q", active, want)
 	}
@@ -617,29 +621,36 @@ func TestActiveContentUnread(t *testing.T) {
 	if strings.Join(external, "|") != strings.Join(want, "|") {
 		t.Errorf("external:\n got %q\nwant %q", external, want)
 	}
-	want = []string{"warning: 3 event handler attributes (their code not read), 3 javascript: or vbscript: addresses of resources or forms (their code not read), " +
-		"1 frame in a data: address, 1 object in a data: address, 1 plug-in in a data: address, 1 script in a data: address, 1 stylesheet in a data: address"}
+	want = []string{"warning: 1 frame in a data: address, 1 object in a data: address, 1 plug-in in a data: address, 1 script in a data: address, 1 stylesheet in a data: address"}
 	if strings.Join(unread, "|") != strings.Join(want, "|") {
 		t.Errorf("unread:\n got %q\nwant %q", unread, want)
 	}
-	var vb *gofastcore.Block
-	for i := range doc.Parts[1].Blocks {
-		if b := &doc.Parts[1].Blocks[i]; b.Text == `MsgBox "hi"` {
-			vb = b
+	var code []string
+	for _, b := range doc.Parts[1].Blocks {
+		if b.Attrs[gofastcore.AttrStored] != gofastcore.StoredMacro || b.Kind != gofastcore.KindCode {
+			continue
+		}
+		code = append(code, b.Attrs[gofastcore.AttrName]+" "+b.Language+": "+b.Text)
+		if b.Attrs[gofastcore.AttrName] != "" {
+			if l := b.Loc; src[l.Offset:l.Offset+l.Length] != b.Text {
+				t.Errorf("%q stands at %q", b.Text, src[l.Offset:l.Offset+l.Length])
+			}
 		}
 	}
-	if vb == nil || vb.Language != "vbscript" || vb.Attrs[gofastcore.AttrStored] != gofastcore.StoredMacro {
-		t.Errorf("VBScript %+v", vb)
+	want = []string{` vbscript: MsgBox "hi"`, ` : <p>{{x}}</p>`,
+		"onload javascript: init()", "onclick javascript: f()", "onmouseover javascript: g()",
+		"action javascript: javascript:send()", "formaction vbscript: vbscript:go", "src javascript: javascript:k()"}
+	if strings.Join(code, "|") != strings.Join(want, "|") {
+		t.Errorf("stored code:\n got %q\nwant %q", code, want)
 	}
 
-	// With spans, a link's javascript: address is given as its address,
-	// and is not counted as unread; the page's other code is.
+	// With spans, a link's javascript: address is given as its address.
 	doc = extract(t, `<p><a href="javascript:h()">x</a></p>`, &gofastcore.Options{Spans: true})
-	if doc.Parts[0].Has(gofastcore.WarnInputUnreadContent) || doc.Parts[0].Blocks[0].Spans[0].Href != "javascript:h()" {
+	if doc.Parts[0].Blocks[0].Spans[0].Href != "javascript:h()" {
 		t.Errorf("link: %+v", doc.Parts[0])
 	}
 	// Code read as text raises no input.unread_content.
-	if doc := extract(t, `<script>a()</script><p>x</p>`, nil); doc.Parts[0].Has(gofastcore.WarnInputUnreadContent) {
+	if doc := extract(t, `<script>a()</script><p onclick="b()">x</p>`, nil); doc.Parts[0].Has(gofastcore.WarnInputUnreadContent) {
 		t.Errorf("script: %+v", doc.Parts[0].Warnings)
 	}
 }
