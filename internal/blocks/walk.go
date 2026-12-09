@@ -260,9 +260,7 @@ func (w *walker) element(n *dom.Node) {
 		if n.NS == dom.SVG {
 			switch n.Name {
 			case "script":
-				w.srcRef(n, "href", RefScript)
-				w.srcRef(n, "xlink:href", RefScript)
-				w.script(n)
+				w.script(n, "href", "xlink:href")
 				return
 			case "style":
 				w.res.Stylesheets++
@@ -328,9 +326,16 @@ func (w *walker) element(n *dom.Node) {
 		return
 	case "area":
 		// Its address is a link, as an a element's is; its text is in
-		// attribute notes (attrNotes).
-		if href, _ := n.Attr("href"); isScriptURL(href) {
-			w.res.Active[ActAddress]++
+		// attribute notes (attrNotes), which carry the address with
+		// Config.Spans. An area with no such text gives its address in no
+		// note: the code of a javascript: or vbscript: one is stored.
+		if a, ok := attrOf(n, "href"); ok && isScriptURL(a.Value) {
+			if hasAttrText(n) {
+				w.res.Active[ActAddress]++
+			} else {
+				w.res.Active[ActResource]++
+				w.attrCode(n, a.Name, a.Value, a.ValStart, a.ValEnd, scriptURLLanguage(a.Value))
+			}
 		}
 		w.srcRef(n, "src", RefResource)
 		return
@@ -338,7 +343,7 @@ func (w *walker) element(n *dom.Node) {
 		w.srcRef(n, "src", RefResource)
 		return
 	case "script":
-		w.script(n)
+		w.script(n, "src")
 		return
 	case "style":
 		w.res.Stylesheets++
@@ -530,7 +535,17 @@ func (w *walker) inline(n *dom.Node, style gofastcore.Style) {
 			}
 		}
 		if isScriptURL(href) {
-			w.res.Active[ActAddress]++
+			// A link with text gives its address over that text (with
+			// Config.Spans); one with none gives it nowhere: its code is
+			// stored.
+			if t, ok := elementText(n, 1); ok && t == "" {
+				w.res.Active[ActResource]++
+				if a, ok := attrOf(n, "href"); ok {
+					w.attrCode(n, a.Name, a.Value, a.ValStart, a.ValEnd, scriptURLLanguage(a.Value))
+				}
+			} else {
+				w.res.Active[ActAddress]++
+			}
 		}
 	}
 	if href != "" {
@@ -851,10 +866,10 @@ func (w *walker) code(n *dom.Node, lang string) {
 
 // storedCode puts the text of a script or style element in the stored
 // part, as code, verbatim, with Attrs["stored"] saying what it is, and no
-// display reason.
-func (w *walker) storedCode(n *dom.Node, lang, stored string) {
+// display reason. It reports whether it stored text.
+func (w *walker) storedCode(n *dom.Node, lang, stored string) bool {
 	if w.stop {
-		return
+		return false
 	}
 	var text string
 	if c := n.FirstChild; c != nil && c.Next == nil && c.Type == dom.TextNode && verbatimAsIs(c.Text) {
@@ -872,23 +887,25 @@ func (w *walker) storedCode(n *dom.Node, lang, stored string) {
 		text, _, _ = b.verbatimText()
 	}
 	if text == "" {
-		return
+		return false
 	}
 	blk := gofastcore.Block{Kind: gofastcore.KindCode, Text: text,
 		Loc: w.loc(n.Start, n.End, w.anchorOf(n)), Language: lang, Attrs: map[string]string{gofastcore.AttrStored: stored}}
-	w.store(blk)
+	return w.store(blk)
 }
 
-// store adds a block to the stored part, within the text budget.
-func (w *walker) store(b gofastcore.Block) {
+// store adds a block to the stored part, within the text budget, and
+// reports whether it did.
+func (w *walker) store(b gofastcore.Block) bool {
 	if w.stop {
-		return
+		return false
 	}
 	if !w.cfg.Budget.Take(gofastcore.BlockCost + len(b.Text)) {
 		w.res.Cut, w.stop = true, true
-		return
+		return false
 	}
 	w.res.Stored = append(w.res.Stored, b)
+	return true
 }
 
 // verbatim adds the text under n as it stands, a <br> as a line break.
@@ -945,31 +962,95 @@ func (b *buf) verbatimText() (string, gofastcore.Display, []gofastcore.Span) {
 	return text, display, spans
 }
 
-func (w *walker) script(n *dom.Node) {
-	typ, _ := n.Attr("type")
+// script reads a script element: its code, inline or in a data: address
+// in one of srcAttrs, is stored (storedCode, scriptSrc), and an address
+// elsewhere is an outside reference. It is counted as active content when
+// it is of a type a browser runs and code of it is stored; a script only
+// loaded from elsewhere is counted as the outside reference it is, and a
+// script of another type (a template, data for a program) is stored and
+// not counted.
+func (w *walker) script(n *dom.Node, srcAttrs ...string) {
+	typ, hasType := n.Attr("type")
 	typ = strings.ToLower(strings.TrimSpace(typ))
-	lang := "javascript"
-	switch {
-	case typ == "" || strings.Contains(typ, "javascript") || strings.Contains(typ, "ecmascript") || typ == "module" || typ == "text/jscript" || typ == "text/livescript":
-		w.res.Active[ActScript]++
-	case strings.Contains(typ, "json"):
+	if !hasType {
+		// No type attribute: the language attribute names one (HTML's
+		// "prepare the script element").
+		if l, _ := n.Attr("language"); strings.TrimSpace(l) != "" {
+			typ = "text/" + strings.ToLower(strings.TrimSpace(l))
+		}
+	}
+	lang, runs := scriptLanguage(typ)
+	if lang == "json" {
 		// JSON-LD, or another JSON data island: data a page carries for
 		// programs, not code to run.
-		w.srcRef(n, "src", RefScript)
+		for _, attr := range srcAttrs {
+			w.srcRef(n, attr, RefScript)
+		}
 		w.storedCode(n, "json", gofastcore.StoredStructuredData)
 		return
-	default:
-		// Any other type: VBScript (text/vbscript, which Internet
-		// Explorer ran), or a script for a program on the page to read.
-		// It is counted as a script, as stored.
-		lang = ""
-		if strings.Contains(typ, "vbscript") {
-			lang = "vbscript"
+	}
+	stored := false
+	for _, attr := range srcAttrs {
+		if w.scriptSrc(n, attr, lang) {
+			stored = true
 		}
+	}
+	if w.storedCode(n, lang, gofastcore.StoredMacro) {
+		stored = true
+	}
+	if runs && stored {
 		w.res.Active[ActScript]++
 	}
-	w.srcRef(n, "src", RefScript)
-	w.storedCode(n, lang, gofastcore.StoredMacro)
+}
+
+// scriptLanguage gives the language of a script of type typ (lowercase,
+// its parameters aside), and whether a browser runs it: the JavaScript
+// MIME types and module (HTML), VBScript, which Internet Explorer ran.
+// "json" is a JSON data island's (a type that names JSON); any other type
+// is not run and has no language.
+func scriptLanguage(typ string) (lang string, runs bool) {
+	essence, _, _ := strings.Cut(typ, ";")
+	switch strings.TrimSpace(essence) {
+	case "", "module", "application/ecmascript", "application/javascript", "application/x-ecmascript",
+		"application/x-javascript", "text/ecmascript", "text/javascript", "text/javascript1.0",
+		"text/javascript1.1", "text/javascript1.2", "text/javascript1.3", "text/javascript1.4",
+		"text/javascript1.5", "text/jscript", "text/livescript", "text/x-ecmascript", "text/x-javascript":
+		return "javascript", true
+	case "text/vbscript", "text/vbs", "application/vbscript", "application/x-vbscript":
+		return "vbscript", true
+	}
+	if strings.Contains(typ, "json") {
+		return "json", false
+	}
+	return "", false
+}
+
+// scriptSrc reads a script's address in attribute attr: the code a data:
+// address holds is decoded and stored, as inline code is, Loc the
+// attribute's value (Result.Inline counts one that cannot be decoded); any
+// other address is an outside reference. It reports whether code was
+// stored.
+func (w *walker) scriptSrc(n *dom.Node, attr, lang string) bool {
+	a, ok := attrOf(n, attr)
+	v := strings.TrimSpace(a.Value)
+	if !ok || v == "" || isScriptURL(v) {
+		return false
+	}
+	if !hasScheme(v, "data") {
+		w.external(v, RefScript)
+		return false
+	}
+	text, ok := w.dataText(v)
+	if !ok {
+		w.res.Inline[RefScript]++
+		return false
+	}
+	if text == "" || w.stop {
+		return false
+	}
+	return w.store(gofastcore.Block{Kind: gofastcore.KindCode, Text: text, Language: lang,
+		Attrs: map[string]string{gofastcore.AttrStored: gofastcore.StoredMacro, gofastcore.AttrName: cleanRef(a.Name)},
+		Loc:   w.loc(a.ValStart, a.ValEnd, w.anchorOf(n))})
 }
 
 // itemValue stores a value a page gives a program and does not show,
@@ -1162,11 +1243,7 @@ func (w *walker) activeAttrs(n *dom.Node) {
 		case "src", "action", "formaction", "data":
 			if isScriptURL(a.Value) {
 				w.res.Active[ActResource]++
-				lang := "javascript"
-				if hasScheme(strings.TrimSpace(a.Value), "vbscript") {
-					lang = "vbscript"
-				}
-				w.attrCode(n, a.Name, a.Value, a.ValStart, a.ValEnd, lang)
+				w.attrCode(n, a.Name, a.Value, a.ValStart, a.ValEnd, scriptURLLanguage(a.Value))
 			}
 		}
 	}

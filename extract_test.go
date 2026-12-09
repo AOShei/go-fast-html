@@ -570,7 +570,7 @@ func TestActiveContentMessage(t *testing.T) {
 			got = append(got, w.Severity.String()+": "+w.Message)
 		}
 	}
-	want := "info: 2 scripts (read as text into the stored part), 1 address that runs a script (javascript:, vbscript:), 1 event handler attribute (read as text into the stored part); none of it is run"
+	want := "info: 1 event handler attribute (read as text into the stored part), 1 link that runs a script (javascript:, vbscript:), 1 script (read as text into the stored part); none of it is run"
 	if len(got) != 1 || got[0] != want {
 		t.Errorf("got %q\nwant %q", got, want)
 	}
@@ -612,8 +612,10 @@ func TestActiveContentCode(t *testing.T) {
 			unread = append(unread, w.Severity.String()+": "+w.Message)
 		}
 	}
-	want := []string{"info: 4 scripts (read as text into the stored part), 3 event handler attributes (read as text into the stored part), " +
-		"3 javascript: or vbscript: addresses of resources or forms (read as text into the stored part), 1 address that runs a script (javascript:, vbscript:); none of it is run"}
+	// Scripts: the data: one and the VBScript one; the outside one is an
+	// outside reference only, the template is not code to run.
+	want := []string{"info: 3 event handler attributes (read as text into the stored part), 3 javascript: or vbscript: addresses (read as text into the stored part), " +
+		"2 scripts (read as text into the stored part), 1 link that runs a script (javascript:, vbscript:); none of it is run"}
 	if strings.Join(active, "|") != strings.Join(want, "|") {
 		t.Errorf("active:\n got %q\nwant %q", active, want)
 	}
@@ -621,7 +623,7 @@ func TestActiveContentCode(t *testing.T) {
 	if strings.Join(external, "|") != strings.Join(want, "|") {
 		t.Errorf("external:\n got %q\nwant %q", external, want)
 	}
-	want = []string{"warning: 1 frame in a data: address, 1 object in a data: address, 1 plug-in in a data: address, 1 script in a data: address, 1 stylesheet in a data: address"}
+	want = []string{"warning: 1 frame in a data: address, 1 object in a data: address, 1 plug-in in a data: address, 1 stylesheet in a data: address"}
 	if strings.Join(unread, "|") != strings.Join(want, "|") {
 		t.Errorf("unread:\n got %q\nwant %q", unread, want)
 	}
@@ -631,13 +633,15 @@ func TestActiveContentCode(t *testing.T) {
 			continue
 		}
 		code = append(code, b.Attrs[gofastcore.AttrName]+" "+b.Language+": "+b.Text)
-		if b.Attrs[gofastcore.AttrName] != "" {
-			if l := b.Loc; src[l.Offset:l.Offset+l.Length] != b.Text {
+		if name := b.Attrs[gofastcore.AttrName]; name != "" {
+			// The attribute's value; a data: address's code is decoded.
+			l := b.Loc
+			if at := src[l.Offset : l.Offset+l.Length]; at != b.Text && at != "data:text/javascript,"+b.Text {
 				t.Errorf("%q stands at %q", b.Text, src[l.Offset:l.Offset+l.Length])
 			}
 		}
 	}
-	want = []string{` vbscript: MsgBox "hi"`, ` : <p>{{x}}</p>`,
+	want = []string{"src javascript: a()", ` vbscript: MsgBox "hi"`, ` : <p>{{x}}</p>`,
 		"onload javascript: init()", "onclick javascript: f()", "onmouseover javascript: g()",
 		"action javascript: javascript:send()", "formaction vbscript: vbscript:go", "src javascript: javascript:k()"}
 	if strings.Join(code, "|") != strings.Join(want, "|") {
@@ -658,6 +662,73 @@ func TestActiveContentCode(t *testing.T) {
 	// Code read as text raises no input.unread_content.
 	if doc := extract(t, `<script>a()</script><p onclick="b()">x</p>`, nil); doc.Parts[0].Has(gofastcore.WarnInputUnreadContent) {
 		t.Errorf("script: %+v", doc.Parts[0].Warnings)
+	}
+}
+
+// TestScriptCounting: a script is counted as active content only when it
+// is of a type a browser runs (no type, a JavaScript type, module,
+// VBScript, or a type its language attribute names) and code of it is
+// read as text into the stored part. A script only loaded from elsewhere
+// is the outside reference it is; one with inline code and an address
+// has both. A script in a data: address (base64 or percent encoded, in its
+// charset) is decoded and stored as inline code is, Loc the attribute's
+// value; one that cannot be decoded is counted as unread. A template or
+// import map is stored and not counted. A link or image map area with no
+// text gives its javascript: address nowhere: its code is stored.
+func TestScriptCounting(t *testing.T) {
+	src := `<script src="https://example.com/a.js"></script>` +
+		`<script src="https://example.com/b.js">inline()</script>` +
+		`<script type="text/x-handlebars-template"><p>{{x}}</p></script><script type="importmap">{"imports":{}}</script>` +
+		`<script type="module">m()</script><script type="text/javascript; charset=utf-8">p()</script>` +
+		`<script language="VBScript">Sub X</script><script type="text/babel">b()</script>` +
+		`<script src="data:text/javascript;charset=iso-8859-1,alert(%22caf%E9%22)"></script>` +
+		`<script src="data:text/javascript;base64,YWxlcnQoMSk="></script>` +
+		`<script src="data:text/javascript;base64,!!!"></script>` +
+		`<p><a href="javascript:withText()">x</a><a href="javascript:noText()"> </a></p>` +
+		`<map><area href="javascript:bare()" coords="0,0,1,1"><area href="vbscript:titled" alt="Go"></map>`
+	doc := extract(t, src, nil)
+	var active, external, unread []string
+	for _, w := range doc.Warnings {
+		switch w.Code {
+		case gofastcore.WarnInputActiveContent:
+			active = append(active, w.Message)
+		case gofastcore.WarnInputExternalReference:
+			external = append(external, w.Message)
+		}
+	}
+	for _, w := range doc.Parts[0].Warnings {
+		if w.Code == gofastcore.WarnInputUnreadContent {
+			unread = append(unread, w.Message)
+		}
+	}
+	// inline(), m(), p(), Sub X, and the two data: scripts decoded.
+	want := []string{"6 scripts (read as text into the stored part), 2 javascript: or vbscript: addresses (read as text into the stored part), " +
+		"2 links that run a script (javascript:, vbscript:); none of it is run"}
+	if strings.Join(active, "|") != strings.Join(want, "|") {
+		t.Errorf("active:\n got %q\nwant %q", active, want)
+	}
+	want = []string{"2 references to files or addresses outside the document (scripts); nothing was fetched"}
+	if strings.Join(external, "|") != strings.Join(want, "|") {
+		t.Errorf("external:\n got %q\nwant %q", external, want)
+	}
+	want = []string{"1 script in a data: address"}
+	if strings.Join(unread, "|") != strings.Join(want, "|") {
+		t.Errorf("unread:\n got %q\nwant %q", unread, want)
+	}
+	var code []string
+	for _, b := range doc.Parts[1].Blocks {
+		code = append(code, b.Attrs[gofastcore.AttrName]+" "+b.Language+": "+b.Text)
+		if b.Attrs[gofastcore.AttrName] == "src" {
+			if at := src[b.Loc.Offset : b.Loc.Offset+b.Loc.Length]; !strings.HasPrefix(at, "data:text/javascript;") {
+				t.Errorf("%q stands at %q", b.Text, at)
+			}
+		}
+	}
+	want = []string{" javascript: inline()", " : <p>{{x}}</p>", ` : {"imports":{}}`, " javascript: m()", " javascript: p()",
+		" vbscript: Sub X", " : b()", `src javascript: alert("café")`, "src javascript: alert(1)",
+		"href javascript: javascript:noText()", "href javascript: javascript:bare()"}
+	if strings.Join(code, "|") != strings.Join(want, "|") {
+		t.Errorf("stored:\n got %q\nwant %q", code, want)
 	}
 }
 

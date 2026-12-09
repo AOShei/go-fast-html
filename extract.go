@@ -42,9 +42,9 @@ const (
 //
 //	input.active_content      the page has scripts, event handler attributes
 //	                          or javascript: addresses; their code is read
-//	                          as data into the stored part (a link's is its
-//	                          address), and nothing is run (core's
-//	                          ActiveContentMessage)
+//	                          as data into the stored part (a link's with
+//	                          text is its address), and nothing is run
+//	                          (core's ActiveContentMessage)
 //	input.external_reference  the page loads resources from elsewhere:
 //	                          pictures, stylesheets, scripts, frames, a
 //	                          refresh to another address, a form's target;
