@@ -649,6 +649,12 @@ func TestActiveContentCode(t *testing.T) {
 	if doc.Parts[0].Blocks[0].Spans[0].Href != "javascript:h()" {
 		t.Errorf("link: %+v", doc.Parts[0])
 	}
+	// An attribute's name may hold a control character (FuzzMHTML): the
+	// name given has none.
+	doc = extract(t, "<p on\x19x=\"a()\">x</p>", nil)
+	if b := doc.Parts[1].Blocks[0]; b.Attrs[gofastcore.AttrName] != "onx" || b.Text != "a()" {
+		t.Errorf("control in a name: %+v", b)
+	}
 	// Code read as text raises no input.unread_content.
 	if doc := extract(t, `<script>a()</script><p onclick="b()">x</p>`, nil); doc.Parts[0].Has(gofastcore.WarnInputUnreadContent) {
 		t.Errorf("script: %+v", doc.Parts[0].Warnings)

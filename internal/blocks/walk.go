@@ -1174,7 +1174,8 @@ func (w *walker) activeAttrs(n *dom.Node) {
 
 // attrCode stores the code an attribute of n holds, as written, as a
 // script's is: a code block in the stored part, Attrs["stored"] macro,
-// Attrs["name"] the attribute's name, Loc the attribute's value.
+// Attrs["name"] the attribute's name (without control characters, which a
+// name may hold), Loc the attribute's value.
 func (w *walker) attrCode(n *dom.Node, name, value string, start, end int, lang string) {
 	if w.stop {
 		return
@@ -1186,7 +1187,7 @@ func (w *walker) attrCode(n *dom.Node, name, value string, start, end int, lang 
 		return
 	}
 	w.store(gofastcore.Block{Kind: gofastcore.KindCode, Text: text, Language: lang,
-		Attrs: map[string]string{gofastcore.AttrStored: gofastcore.StoredMacro, gofastcore.AttrName: strings.Clone(name)},
+		Attrs: map[string]string{gofastcore.AttrStored: gofastcore.StoredMacro, gofastcore.AttrName: cleanRef(name)},
 		Loc:   w.loc(start, end, w.anchorOf(n))})
 }
 
