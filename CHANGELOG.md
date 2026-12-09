@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+- **An SVG image without an XML declaration is read as markup.** `Detect` took an input for markup only if it began with a document type declaration, an XML declaration, a comment or an html, head or body tag, or held the tag of a listed HTML element: an SVG with no declaration and no such tag (`<svg xmlns="http://www.w3.org/2000/svg"><text>hi there</text></svg>`, named `a.svg` or unnamed) was read as plain text, its markup in the text. An input whose first element is `svg`, after any byte order mark, white space, comments, processing instructions or document type declaration, with or without the SVG namespace or a namespace prefix, is now HTML, and is read as an SVG with a declaration is ("hi there"). Plain text that only mentions an `<svg>` tag after other text stays text. The command walks directories as before (it does not pick `.svg` files out of one); an SVG named on its command line, or given to the library, is read. `TestDetectSVG`.
+- **Breaking: the deprecated constants `WarnNestingFlattened` and `WarnMetadataTruncated` are removed.** Neither code has been raised since v0.9.0 (`html.nesting_flattened`, now `limit.exceeded`) and v0.1.2 (`html.metadata_truncated`, now `limit.exceeded`); a program that names either constant no longer compiles, and can drop the check, since no document carries those codes.
+- The README's status line names v0.15.0 on go-fast-core v0.5.0.
+
 ## v0.15.0 (2026-12-08)
 
 - **The module moved to `github.com/go-fast-docs/go-fast-html`**, with the repository, which is now in the go-fast-docs organisation. Import it by its new path. Earlier versions stay available under the old path, `github.com/AOShei/go-fast-html`, from the Go module proxy.
