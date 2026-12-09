@@ -1,6 +1,10 @@
 package blocks
 
-import "strings"
+import (
+	"strings"
+
+	"github.com/go-fast-docs/go-fast-core"
+)
 
 // Ref is a kind of reference to a file or address outside the document,
 // as the message of input.external_reference names it. The names are
@@ -68,4 +72,30 @@ func (r *Refs) Detail() string {
 		}
 	}
 	return strings.Join(parts, ", ")
+}
+
+// inlineNames are each kind's name, for one and for more than one, as
+// input.unread_content names a resource given in a data: address and not
+// read.
+var inlineNames = [NumRefs][2]string{
+	RefPicture:    {"picture in a data: address", "pictures in data: addresses"},
+	RefObject:     {"object in a data: address", "objects in data: addresses"},
+	RefPlugin:     {"plug-in in a data: address", "plug-ins in data: addresses"},
+	RefFrame:      {"frame in a data: address", "frames in data: addresses"},
+	RefStylesheet: {"stylesheet in a data: address", "stylesheets in data: addresses"},
+	RefScript:     {"script in a data: address", "scripts in data: addresses"},
+	RefMedia:      {"media file in a data: address", "media files in data: addresses"},
+	RefForm:       {"form target in a data: address", "form targets in data: addresses"},
+	RefResource:   {"linked resource in a data: address", "linked resources in data: addresses"},
+	RefReload:     {"address to reload from in a data: address", "addresses to reload from in data: addresses"},
+}
+
+// Unread gives the kinds counted, as resources given in data: addresses
+// and not read, for gofastcore.UnreadContentMessage.
+func (r *Refs) Unread() []gofastcore.Unread {
+	out := make([]gofastcore.Unread, 0, NumRefs)
+	for k, n := range r {
+		out = append(out, gofastcore.Unread{N: n, One: inlineNames[k][0], Many: inlineNames[k][1]})
+	}
+	return out
 }

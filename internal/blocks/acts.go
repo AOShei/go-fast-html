@@ -6,7 +6,7 @@ import "github.com/go-fast-docs/go-fast-core"
 type Act uint8
 
 const (
-	ActScript  Act = iota // a script element in JavaScript: its text is stored
+	ActScript  Act = iota // a script element in JavaScript or VBScript: its text is stored
 	ActHandler            // an event handler attribute (onclick)
 	ActAddress            // a javascript: or vbscript: address
 	ActFile               // a script file of an EPUB or MHTML, not read

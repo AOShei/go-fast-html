@@ -576,6 +576,74 @@ func TestActiveContentMessage(t *testing.T) {
 	}
 }
 
+// TestActiveContentUnread: input.active_content is info because a
+// script's code is read as text into the stored part; code the page holds
+// and that is not read as text is counted in input.unread_content
+// (warning) on its part: event handler attributes, javascript: and
+// vbscript: addresses of a src, action, formaction or data attribute (a
+// link's is its address, with spans), and resources given in a data:
+// address that are not read (a script's, an object's, a plug-in's, a
+// frame's, a stylesheet's). A script loaded from an outside address is an
+// outside reference, not unread content. A VBScript script is a script,
+// stored with its language; an applet names a plug-in outside the page.
+func TestActiveContentUnread(t *testing.T) {
+	src := `<head><link rel=stylesheet href="data:text/css,p{}"><script src="data:text/javascript,a()"></script>` +
+		`<script src="https://example.com/x.js"></script><script type="text/vbscript">MsgBox "hi"</script></head>` +
+		`<body onload="init()"><p onclick="f()" onmouseover="g()"><a href="javascript:h()">x</a></p>` +
+		`<form action="javascript:send()"><button formaction="vbscript:go">Go</button></form><iframe src="javascript:k()"></iframe>` +
+		`<iframe src="data:text/html,<p>inner"></iframe><object data="data:application/x-shockwave-flash;base64,QUJD">fallback</object>` +
+		`<embed src="data:image/svg+xml;base64,PHN2Zy8+"><img src="data:image/png;base64,iVBORw0KGgo=">` +
+		`<applet code="Foo.class" archive="foo.jar">applet text</applet></body>`
+	doc := extract(t, src, nil)
+	var active, external, unread []string
+	for _, w := range doc.Warnings {
+		switch w.Code {
+		case gofastcore.WarnInputActiveContent:
+			active = append(active, w.Severity.String()+": "+w.Message)
+		case gofastcore.WarnInputExternalReference:
+			external = append(external, w.Message)
+		}
+	}
+	for _, w := range doc.Parts[0].Warnings {
+		if w.Code == gofastcore.WarnInputUnreadContent {
+			unread = append(unread, w.Severity.String()+": "+w.Message)
+		}
+	}
+	want := []string{"info: 4 addresses that run a script (javascript:, vbscript:), 3 event handler attributes, 3 scripts (read as text into the stored part); none of it is run"}
+	if strings.Join(active, "|") != strings.Join(want, "|") {
+		t.Errorf("active:\n got %q\nwant %q", active, want)
+	}
+	want = []string{"2 references to files or addresses outside the document (a plug-in, a script); nothing was fetched"}
+	if strings.Join(external, "|") != strings.Join(want, "|") {
+		t.Errorf("external:\n got %q\nwant %q", external, want)
+	}
+	want = []string{"warning: 3 event handler attributes (their code not read), 3 javascript: or vbscript: addresses of resources or forms (their code not read), " +
+		"1 frame in a data: address, 1 object in a data: address, 1 plug-in in a data: address, 1 script in a data: address, 1 stylesheet in a data: address"}
+	if strings.Join(unread, "|") != strings.Join(want, "|") {
+		t.Errorf("unread:\n got %q\nwant %q", unread, want)
+	}
+	var vb *gofastcore.Block
+	for i := range doc.Parts[1].Blocks {
+		if b := &doc.Parts[1].Blocks[i]; b.Text == `MsgBox "hi"` {
+			vb = b
+		}
+	}
+	if vb == nil || vb.Language != "vbscript" || vb.Attrs[gofastcore.AttrStored] != gofastcore.StoredMacro {
+		t.Errorf("VBScript %+v", vb)
+	}
+
+	// With spans, a link's javascript: address is given as its address,
+	// and is not counted as unread; the page's other code is.
+	doc = extract(t, `<p><a href="javascript:h()">x</a></p>`, &gofastcore.Options{Spans: true})
+	if doc.Parts[0].Has(gofastcore.WarnInputUnreadContent) || doc.Parts[0].Blocks[0].Spans[0].Href != "javascript:h()" {
+		t.Errorf("link: %+v", doc.Parts[0])
+	}
+	// Code read as text raises no input.unread_content.
+	if doc := extract(t, `<script>a()</script><p>x</p>`, nil); doc.Parts[0].Has(gofastcore.WarnInputUnreadContent) {
+		t.Errorf("script: %+v", doc.Parts[0].Warnings)
+	}
+}
+
 // TestOneWarningPerCode: a shared code is raised once on a part (core's
 // README, Warnings), its messages joined, at the highest severity;
 // part.no_text is info.

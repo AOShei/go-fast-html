@@ -50,6 +50,14 @@ type Result struct {
 	Cut      bool // the text budget ran out; the blocks stop there
 	Active   Acts // active content, by kind
 	External Refs // resources the page loads from elsewhere, by kind
+	// Inline counts the resources the page gives in a data: address and
+	// that are not read, by kind (a data: picture of an img or SVG image
+	// is read, as an image block).
+	Inline Refs
+	// ScriptAddresses counts the javascript: and vbscript: addresses of a
+	// src, action, formaction or data attribute: their code is not given
+	// (a link's is its address, with Config.Spans).
+	ScriptAddresses int
 	// ImageData counts images whose bytes could not be had: data: URIs
 	// that could not be decoded, and images in the container whose data
 	// could not be read (ImageRef.Data).
@@ -368,6 +376,18 @@ func (w *walker) element(n *dom.Node) {
 		return
 	case "embed":
 		w.srcRef(n, "src", RefPlugin)
+		w.block(n)
+		return
+	case "applet":
+		// A Java applet: its code is a class file or an archive the
+		// element names (archive, code, or object, a serialized applet),
+		// one plug-in whichever it names.
+		for _, attr := range [...]string{"archive", "code", "object"} {
+			if v, _ := n.Attr(attr); strings.TrimSpace(v) != "" {
+				w.srcRef(n, attr, RefPlugin)
+				break
+			}
+		}
 		w.block(n)
 		return
 	case "object":
@@ -936,6 +956,10 @@ func (w *walker) script(n *dom.Node) {
 	switch {
 	case typ == "" || strings.Contains(typ, "javascript") || strings.Contains(typ, "ecmascript") || typ == "module" || typ == "text/jscript" || typ == "text/livescript":
 		w.res.Active[ActScript]++
+	case strings.Contains(typ, "vbscript"):
+		// VBScript (text/vbscript), which Internet Explorer ran.
+		lang = "vbscript"
+		w.res.Active[ActScript]++
 	case strings.Contains(typ, "json"):
 		// JSON-LD, or another JSON data island: data a page carries for
 		// programs, not code to run.
@@ -1135,17 +1159,18 @@ func (w *walker) activeAttrs(n *dom.Node) {
 		case "src", "action", "formaction", "data":
 			if isScriptURL(a.Value) {
 				w.res.Active[ActAddress]++
+				w.res.ScriptAddresses++
 			}
 		}
 	}
 }
 
 // srcRef counts a resource of the given kind the element loads from
-// elsewhere.
+// elsewhere, or gives in a data: address (see external).
 func (w *walker) srcRef(n *dom.Node, attr string, kind Ref) {
 	v, ok := n.Attr(attr)
 	v = strings.TrimSpace(v)
-	if !ok || v == "" || isScriptURL(v) || hasScheme(v, "data") {
+	if !ok || v == "" || isScriptURL(v) {
 		return
 	}
 	w.external(v, kind)
@@ -1153,8 +1178,13 @@ func (w *walker) srcRef(n *dom.Node, attr string, kind Ref) {
 
 // external counts a reference to a resource of the given kind, unless it
 // is inside the container the page is in, or names a part of the message
-// it is in (cid:, mid:).
+// it is in (cid:, mid:). A resource given in a data: address is in the
+// page, not outside it: it is counted as not read (Result.Inline).
 func (w *walker) external(ref string, kind Ref) {
+	if hasScheme(ref, "data") {
+		w.res.Inline[kind]++
+		return
+	}
 	if w.cfg.Internal != nil && w.cfg.Internal(strings.TrimSpace(ref)) {
 		return
 	}
