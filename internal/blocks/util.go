@@ -11,7 +11,9 @@ import (
 	"unicode/utf8"
 
 	"github.com/go-fast-docs/go-fast-core"
+	"github.com/go-fast-docs/go-fast-core/charset"
 	"github.com/go-fast-docs/go-fast-html/internal/dom"
+	"github.com/go-fast-docs/go-fast-html/internal/lexer"
 )
 
 func (w *walker) title(n *dom.Node) {
@@ -718,4 +720,64 @@ func proseAsIs(s string) bool {
 		}
 	}
 	return true
+}
+
+// attrOf returns n's attribute of the given name, with its value's place.
+func attrOf(n *dom.Node, name string) (lexer.Attr, bool) {
+	for _, a := range n.Attrs {
+		if a.Name == name {
+			return a, true
+		}
+	}
+	return lexer.Attr{}, false
+}
+
+// hasAttrText reports whether n has text in an attribute that attrNotes
+// gives as a note.
+func hasAttrText(n *dom.Node) bool {
+	for _, a := range n.Attrs {
+		if textAttr(a.Name, n.Name) {
+			if v, _ := cleanProse(a.Value, true); v != "" {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+// scriptURLLanguage is the language of the code of a javascript: or
+// vbscript: address.
+func scriptURLLanguage(s string) string {
+	if hasScheme(strings.TrimSpace(s), "vbscript") {
+		return "vbscript"
+	}
+	return "javascript"
+}
+
+// dataText decodes the text a data: address holds (base64 or percent
+// encoded) in the character set its charset parameter names, UTF-8 when
+// it names none or one not decoded (a byte order mark decides first). The
+// text is cleaned as verbatim text is. ok is false when the address cannot
+// be decoded, or its bytes would pass the decode budget.
+func (w *walker) dataText(s string) (text string, ok bool) {
+	_, data, ok, _ := w.dataURI(s)
+	if !ok {
+		return "", false
+	}
+	head, _, _ := strings.Cut(s[5:], ",")
+	label := ""
+	for _, p := range strings.Split(head, ";")[1:] {
+		if k, v, found := strings.Cut(p, "="); found && strings.EqualFold(strings.TrimSpace(k), "charset") {
+			label = strings.Trim(strings.TrimSpace(v), "\"'")
+		}
+	}
+	enc := charset.SniffText(data, label)
+	out, _, _, cut := charset.Decode(data, enc, max(w.cfg.Decode.Left(), 0))
+	if cut {
+		return "", false
+	}
+	b := w.newBuf()
+	b.add(string(out), dom.Pre, 0, true)
+	text, _, _ = b.verbatimText()
+	return text, true
 }
