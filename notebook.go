@@ -769,6 +769,7 @@ func (r *nbReader) merge(w walked) {
 	a.Active.Add(&s.Active)
 	a.MathML += s.MathML
 	a.External.Add(&s.External)
+	a.Inline.Add(&s.Inline)
 	a.ImageData += s.ImageData
 	a.ImageBudget += s.ImageBudget
 	a.AnchorsLeftOut += s.AnchorsLeftOut
