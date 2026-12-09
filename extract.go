@@ -100,20 +100,6 @@ const (
 	// and it was ignored. An EPUB has one such warning for all its
 	// chapters, with their number and the labels.
 	WarnCharsetUnsupported = "html.charset_unsupported"
-	// WarnNestingFlattened was raised when elements were nested deeper
-	// than the limit.
-	//
-	// Deprecated: since v0.9.0 that bound raises gofastcore's
-	// limit.exceeded (severity error), which names what was flattened, as
-	// every fixed bound that cuts does; this code is no longer raised.
-	WarnNestingFlattened = "html.nesting_flattened"
-	// WarnMetadataTruncated was raised by v0.1.1 and earlier when a
-	// metadata value was cut or declarations were left out.
-	//
-	// Deprecated: since v0.1.2 those cuts are reported with
-	// gofastcore.WarnLimitExceeded, as every bound that cuts output is,
-	// and this code is not raised.
-	WarnMetadataTruncated = "html.metadata_truncated"
 )
 
 // Extractor extracts HTML and XHTML, Markdown, plain text, EPUB, comma-
@@ -196,8 +182,11 @@ func (e *Extractor) Formats() []string {
 // Without one of those, an input that begins with an XML declaration and
 // whose first element is html (in any namespace prefix) is XHTML: the
 // declaration makes it XML. Any other input that begins with
-// markup, or has a tag of a common HTML element in its first 4 KiB, is
-// HTML, and any other plain text: Markdown, CSV, notebooks, JSON and YAML
+// markup (a document type declaration, an XML declaration, a comment, or
+// an html, head or body tag), whose first element is svg (an SVG image,
+// with or without an XML declaration or a namespace prefix), or that has
+// a tag of a common HTML element in its first 4 KiB, is HTML, and any
+// other plain text: Markdown, CSV, notebooks, JSON and YAML
 // are not guessed from content, since reading plain text as Markdown or
 // CSV would take characters out of it or split it where its author did
 // not, and a text is JSON, YAML or a notebook only by its name.
@@ -246,6 +235,11 @@ func Detect(name string, src []byte) string {
 	head = bytes.ToLower(bytes.TrimLeft(bytes.TrimPrefix(head, []byte("\xEF\xBB\xBF")), " \t\r\n\f"))
 	if xmlHTMLRoot(head) {
 		return "xhtml"
+	}
+	// An SVG image (its first element svg, with or without the SVG
+	// namespace) is markup whether or not it has an XML declaration.
+	if string(firstElement(head)) == "svg" {
+		return "html"
 	}
 	for _, p := range []string{"<!doctype", "<html", "<?xml", "<!--", "<head", "<body"} {
 		if bytes.HasPrefix(head, []byte(p)) {
@@ -1071,19 +1065,28 @@ func xmlHTMLRoot(head []byte) bool {
 	if len(head) < 6 || !bytes.HasPrefix(head, []byte("<?xml")) || strings.IndexByte(" \t\r\n?", head[5]) < 0 {
 		return false
 	}
+	return string(firstElement(head)) == "html"
+}
+
+// firstElement returns the name of the first element in head (lowercase,
+// white space and byte order mark taken off the front), after comments,
+// processing instructions, an XML declaration and a document type
+// declaration, without its namespace prefix; nil if head begins with
+// anything else (text).
+func firstElement(head []byte) []byte {
 	for {
 		head = bytes.TrimLeft(head, " \t\r\n\f")
 		switch {
 		case bytes.HasPrefix(head, []byte("<?")):
 			i := bytes.Index(head, []byte("?>"))
 			if i < 0 {
-				return false
+				return nil
 			}
 			head = head[i+2:]
 		case bytes.HasPrefix(head, []byte("<!--")):
 			i := bytes.Index(head[4:], []byte("-->"))
 			if i < 0 {
-				return false
+				return nil
 			}
 			head = head[4+i+3:]
 		case bytes.HasPrefix(head, []byte("<!doctype")):
@@ -1092,7 +1095,7 @@ func xmlHTMLRoot(head []byte) bool {
 			if open := bytes.IndexByte(head, '['); open >= 0 && (end < 0 || open < end) {
 				close := bytes.IndexByte(head[open:], ']')
 				if close < 0 {
-					return false
+					return nil
 				}
 				end = bytes.IndexByte(head[open+close:], '>')
 				if end >= 0 {
@@ -1100,7 +1103,7 @@ func xmlHTMLRoot(head []byte) bool {
 				}
 			}
 			if end < 0 {
-				return false
+				return nil
 			}
 			head = head[end+1:]
 		case bytes.HasPrefix(head, []byte("<")):
@@ -1113,9 +1116,9 @@ func xmlHTMLRoot(head []byte) bool {
 			if i := bytes.IndexByte(name, ':'); i >= 0 {
 				name = name[i+1:]
 			}
-			return string(name) == "html"
+			return name
 		default:
-			return false
+			return nil
 		}
 	}
 }

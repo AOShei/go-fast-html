@@ -622,7 +622,7 @@ func TestDepthBound(t *testing.T) {
 	}
 	var got []string
 	for _, w := range doc.Parts[0].Warnings {
-		if w.Code == gofastcore.WarnLimitExceeded || w.Code == WarnNestingFlattened {
+		if w.Code == gofastcore.WarnLimitExceeded || w.Code == "html.nesting_flattened" {
 			got = append(got, w.Code+"/"+w.Severity.String()+": "+w.Message)
 		}
 	}

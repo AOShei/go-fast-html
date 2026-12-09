@@ -2,6 +2,7 @@ package gofasthtml
 
 import (
 	"bytes"
+	"context"
 	"strings"
 	"testing"
 
@@ -154,6 +155,49 @@ func TestDetect(t *testing.T) {
 	} {
 		if got := Detect(c.name, []byte(c.src)); got != c.want {
 			t.Errorf("Detect(%q, %q) = %s, want %s", c.name, c.src, got, c.want)
+		}
+	}
+}
+
+// TestDetectSVG: an input whose first element is svg is markup, with or
+// without an XML declaration, the SVG namespace or a namespace prefix, and
+// with no HTML tag in it; it is read as it is with a declaration. Plain
+// text that only mentions an svg tag later stays text.
+func TestDetectSVG(t *testing.T) {
+	const svg = `<svg xmlns="http://www.w3.org/2000/svg"><text>hi there</text></svg>`
+	for _, c := range []struct{ name, src, want string }{
+		{"a.svg", svg, "html"},
+		{"", svg, "html"},
+		{"", `<svg><text>hi there</text></svg>`, "html"},
+		{"", `<SVG viewBox="0 0 10 10"/>`, "html"},
+		{"", `<svg:svg xmlns:svg="http://www.w3.org/2000/svg"><svg:text>hi there</svg:text></svg:svg>`, "html"},
+		{"", "\xEF\xBB\xBF \n<svg\n  xmlns=\"http://www.w3.org/2000/svg\">", "html"},
+		{"", "<?pi x?>\n<svg>", "html"},
+		{"", "\xFF\xFE<\x00s\x00v\x00g\x00>\x00", "html"},
+		{"", "A note about <svg><text>x</text></svg> in a text.", "txt"},
+		{"", "<svgx>text</svgx>", "txt"},
+		{"", "<svg.x> is not an element", "txt"},
+		{"a.txt", svg, "txt"}, // the name decides
+	} {
+		if got := Detect(c.name, []byte(c.src)); got != c.want {
+			t.Errorf("Detect(%q, %q) = %s, want %s", c.name, c.src, got, c.want)
+		}
+	}
+	for _, src := range []string{svg, `<?xml version="1.0"?>` + "\n" + svg} {
+		for _, name := range []string{"a.svg", ""} {
+			doc, err := (&Extractor{}).Extract(context.Background(), strings.NewReader(src), int64(len(src)), &gofastcore.Options{Name: name})
+			if err != nil {
+				t.Fatal(err)
+			}
+			var text []string
+			for _, b := range doc.Parts[0].Blocks {
+				if b.Kind == gofastcore.KindParagraph {
+					text = append(text, b.Text)
+				}
+			}
+			if doc.Source.Format != "html" || strings.Join(text, "|") != "hi there" {
+				t.Errorf("%q named %q: format %q, paragraphs %q", src, name, doc.Source.Format, text)
+			}
 		}
 	}
 }

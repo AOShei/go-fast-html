@@ -657,7 +657,7 @@ func TestOutputCuts(t *testing.T) {
 	}
 	for p, w := range doc.AllWarnings() {
 		_ = p
-		if w.Code == WarnMetadataTruncated || w.Code == gofastcore.WarnLimitExceeded && w.Severity != gofastcore.SeverityError {
+		if w.Code == "html.metadata_truncated" || w.Code == gofastcore.WarnLimitExceeded && w.Severity != gofastcore.SeverityError {
 			t.Errorf("%+v", w)
 		}
 	}
