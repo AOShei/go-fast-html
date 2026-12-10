@@ -7,6 +7,7 @@ package blocks
 
 import (
 	"context"
+	"net/url"
 	"strings"
 	"unicode/utf8"
 	"unsafe"
@@ -60,7 +61,8 @@ type Result struct {
 	External Refs // resources the page loads from elsewhere, by kind
 	// Inline counts the resources the page gives in a data: address and
 	// that are not read, by kind (a data: picture of an img or SVG image
-	// is read, as an image block).
+	// is read, as an image block; HTML or JavaScript in a frame's, embed's
+	// or object's, and a script's code, are read: frameSrc, scriptSrc).
 	Inline Refs
 	// ImageData counts images whose bytes could not be had: data: URIs
 	// that could not be decoded, and images in the container whose data
@@ -125,8 +127,32 @@ type Result struct {
 	// srcdoc documents.
 	FrameCaps dom.Caps
 	// FrameReplaced counts the character references read as U+FFFD in
-	// iframe srcdoc documents (dom.Doc.Replaced).
+	// iframe srcdoc documents and the HTML documents of data: addresses
+	// (dom.Doc.Replaced).
 	FrameReplaced int
+	// DataFrameDepth counts the HTML documents in data: addresses of
+	// frames, iframes, embeds and objects not read, nested at the depth
+	// limit. FrameFlattened, FrameCaps and FrameReplaced count in the ones
+	// read as in srcdoc documents.
+	DataFrameDepth int
+	// DataCut counts the data: addresses read as text (a frame's HTML
+	// document, a script's code) that the decode budget cut: the rest of
+	// each was not read.
+	DataCut int
+	// DataBase64Repaired and DataPercentRepaired count the data: addresses
+	// read as text whose base64 or percent encoding breaks its rules,
+	// read past (dataBytes).
+	DataBase64Repaired, DataPercentRepaired int
+	// DataInvalid counts the byte sequences of the text of data: addresses
+	// not valid in its encoding, read as U+FFFD.
+	DataInvalid int
+	// What deciding the encoding of the text of data: addresses found: a
+	// charset parameter that names an encoding not decoded here, ignored;
+	// a <meta> declaration in an HTML document that names one, which was
+	// read as windows-1252; no declaration and bytes not UTF-8, read as
+	// the encoding recognised from them (its name; "(not determined)"
+	// after windows-1252 where none is certain).
+	DataCharsetIgnored, DataCharsetUnsupported, DataEncodingGuessed Labels
 }
 
 // MaxMeta bounds the length of one metadata value.
@@ -183,11 +209,20 @@ type walker struct {
 	inHead  bool // inside <head>
 	steps   int
 	stop    bool
-	// frame is the outermost iframe whose srcdoc document is being read,
-	// in the page's own tree; frameDepth is the nesting depth in the page
-	// of the inner document's root.
-	frame      *dom.Node
-	frameDepth int
+	// frame is the outermost element whose srcdoc or data: document is
+	// being read, in the page's own tree, and frameStart and frameEnd the
+	// bytes its blocks are located at (the element, or the attribute's
+	// value of a data: address); frameDepth is the nesting depth in the
+	// page of the inner document's root.
+	frame                *dom.Node
+	frameStart, frameEnd int
+	frameDepth           int
+	// opaque: the walk is inside an HTML document in a data: address (or
+	// a srcdoc document in one), which has no base address of its own to
+	// resolve a relative address against; dataBase is its <base href>
+	// when that is an absolute address (containerRef).
+	opaque   bool
+	dataBase *url.URL
 	// longIDs holds the elements whose id was too long to be an anchor,
 	// to count each once.
 	longIDs map[*dom.Node]bool
@@ -390,19 +425,19 @@ func (w *walker) element(n *dom.Node) {
 		w.image(n)
 		return
 	case "iframe":
-		w.srcRef(n, "src", RefFrame)
 		if doc, ok := n.Attr("srcdoc"); ok {
 			w.softFlush()
 			w.srcdoc(n, doc)
 		}
+		w.frameSrc(n, "src", RefFrame)
 		w.block(n)
 		return
 	case "frame":
-		w.srcRef(n, "src", RefFrame)
+		w.frameSrc(n, "src", RefFrame)
 		w.block(n)
 		return
 	case "embed":
-		w.srcRef(n, "src", RefPlugin)
+		w.frameSrc(n, "src", RefPlugin)
 		w.block(n)
 		return
 	case "applet":
@@ -418,7 +453,7 @@ func (w *walker) element(n *dom.Node) {
 		w.block(n)
 		return
 	case "object":
-		w.srcRef(n, "data", RefObject)
+		w.frameSrc(n, "data", RefObject)
 		w.block(n)
 		return
 	case "audio", "video":
@@ -547,7 +582,7 @@ func (w *walker) inline(n *dom.Node, style gofastcore.Style) {
 			if len(href) > 1 && href[0] == '#' {
 				id = href[1:]
 			} else if w.cfg.Link != nil && href != "" {
-				target := w.cfg.Link(cleanRef(href))
+				target := w.containerLink(cleanRef(href))
 				if p, frag, ok := strings.Cut(target, "#"); ok && frag != "" {
 					if p == w.cfg.Path {
 						id = frag
@@ -718,16 +753,20 @@ func (w *walker) later(b gofastcore.Block) {
 	w.pending = append(w.pending, b)
 }
 
-// srcdoc reads the document in iframe n's srcdoc attribute where n
-// stands. It is parsed as HTML and walked in the page's context, its
-// nesting counted from n's depth against MaxDepth and its bytes against
-// the decode budget. What n declares is added to every node of it; its
-// blocks are located at the page's outermost iframe.
-func (w *walker) srcdoc(n *dom.Node, doc string) {
-	limit := w.cfg.MaxDepth
-	if limit <= 0 {
-		limit = dom.DefaultMaxDepth
+// maxDepth is the bound on element nesting.
+func (w *walker) maxDepth() int {
+	if w.cfg.MaxDepth <= 0 {
+		return dom.DefaultMaxDepth
 	}
+	return w.cfg.MaxDepth
+}
+
+// srcdoc reads the document in iframe n's srcdoc attribute where n
+// stands (frameDoc), its nesting counted from n's depth against MaxDepth
+// and its bytes against the decode budget. Its blocks are located at the
+// page's outermost iframe.
+func (w *walker) srcdoc(n *dom.Node, doc string) {
+	limit := w.maxDepth()
 	base := w.frameDepth + n.Depth()
 	if base+1 >= limit {
 		w.res.FrameDepth = true
@@ -751,7 +790,20 @@ func (w *walker) srcdoc(n *dom.Node, doc string) {
 	// tree shares the page's, which nothing kept may share. Each level of
 	// srcdoc documents nested in each other is then held once, in the
 	// attribute of the level above, not twice.
-	tree, err := dom.Parse(w.ctx, unsafe.Slice(unsafe.StringData(doc), len(doc)), dom.Options{MaxDepth: limit - base})
+	w.frameDoc(n, n.Start, n.End, unsafe.Slice(unsafe.StringData(doc), len(doc)), false, false, limit, base)
+}
+
+// frameDoc reads doc, the document element n shows, where n stands: it is
+// parsed as HTML (as XHTML if xhtml), with the depth left under limit
+// below base, the depth of n in the page, and walked in the page's
+// context. What n declares is added to every node of it. Its blocks are
+// located at bytes start to end of the page, or inside another such
+// document at the page's outermost element that shows one. A document
+// from a data: address (data) has no base address but its own <base
+// href>: a srcdoc document takes its parent's, the page's or that of the
+// data: document it is in (containerRef).
+func (w *walker) frameDoc(n *dom.Node, start, end int, doc []byte, xhtml, data bool, limit, base int) {
+	tree, err := dom.Parse(w.ctx, doc, dom.Options{MaxDepth: limit - base, XHTML: xhtml})
 	if err != nil {
 		w.stop = true
 		return
@@ -761,13 +813,13 @@ func (w *walker) srcdoc(n *dom.Node, doc string) {
 	w.res.FrameReplaced += tree.Replaced
 	outer := n
 	if w.frame != nil {
-		outer = w.frame
+		outer, start, end = w.frame, w.frameStart, w.frameEnd
 	}
 	// Add what n declares to every node and place it at the page's
-	// iframe, without recursion.
+	// element, without recursion.
 	for c := tree.Root.FirstChild; c != nil; {
 		c.Display |= n.Display
-		c.Start, c.End = outer.Start, outer.End
+		c.Start, c.End = start, end
 		if c.FirstChild != nil {
 			c = c.FirstChild
 			continue
@@ -782,20 +834,33 @@ func (w *walker) srcdoc(n *dom.Node, doc string) {
 			c = c.Next
 		}
 	}
-	frame, depth := w.frame, w.frameDepth
-	w.frame = outer
+	frame, fs, fe, depth := w.frame, w.frameStart, w.frameEnd, w.frameDepth
+	opaque, dataBase := w.opaque, w.dataBase
+	w.frame, w.frameStart, w.frameEnd = outer, start, end
 	w.frameDepth = base
+	if data {
+		w.opaque, w.dataBase = true, docBase(tree.Root)
+	}
+	// A link's address is made anew: the same address may name another
+	// thing in this document (linkRef).
+	w.lastHref, w.lastRef = "", ""
 	w.children(tree.Root)
 	w.softFlush()
-	w.frame, w.frameDepth = frame, depth
+	w.frame, w.frameStart, w.frameEnd, w.frameDepth = frame, fs, fe, depth
+	w.opaque, w.dataBase = opaque, dataBase
+	w.lastHref, w.lastRef = "", ""
 }
 
 func (w *walker) loc(start, end int, anchor string) gofastcore.Location {
 	var l gofastcore.Location
 	if w.frame != nil {
-		// Inside a srcdoc document: the iframe in the page, whose
-		// offsets its nodes were given.
+		// Inside a srcdoc or data: document: the element in the page, at
+		// the bytes its nodes were given; an attribute's offsets are in
+		// that document, not the page.
 		anchor = w.anchorOf(w.frame)
+		if start >= 0 && end > start {
+			start, end = w.frameStart, w.frameEnd
+		}
 	}
 	if start >= 0 && end > start && w.cfg.Source != nil {
 		l.Offset = w.cfg.Source(start)
@@ -1058,9 +1123,9 @@ func scriptLanguage(typ string) (lang string, runs bool) {
 
 // scriptSrc reads a script's address in attribute attr: the code a data:
 // address holds is decoded and stored, as inline code is, Loc the
-// attribute's value (Result.Inline counts one that cannot be decoded); any
-// other address is an outside reference. It reports whether code was
-// stored.
+// attribute's value (dataCode; Result.Inline counts one with no comma,
+// whose data cannot be found); any other address is an outside reference.
+// It reports whether code was stored.
 func (w *walker) scriptSrc(n *dom.Node, attr, lang string) bool {
 	a, ok := attrOf(n, attr)
 	v := strings.TrimSpace(a.Value)
@@ -1071,17 +1136,12 @@ func (w *walker) scriptSrc(n *dom.Node, attr, lang string) bool {
 		w.external(v, RefScript)
 		return false
 	}
-	text, ok := w.dataText(v)
+	d, ok := parseData(v)
 	if !ok {
 		w.res.Inline[RefScript]++
 		return false
 	}
-	if text == "" || w.stop {
-		return false
-	}
-	return w.store(gofastcore.Block{Kind: gofastcore.KindCode, Text: text, Language: lang,
-		Attrs: map[string]string{gofastcore.AttrStored: gofastcore.StoredMacro, gofastcore.AttrName: cleanRef(a.Name)},
-		Loc:   w.loc(a.ValStart, a.ValEnd, w.anchorOf(n))})
+	return w.dataCode(n, a, d, lang)
 }
 
 // itemValue stores a value a page gives a program and does not show,
@@ -1319,7 +1379,7 @@ func (w *walker) external(ref string, kind Ref) {
 		w.res.Inline[kind]++
 		return
 	}
-	if w.cfg.Internal != nil && w.cfg.Internal(strings.TrimSpace(ref)) {
+	if r, ok := w.containerRef(strings.TrimSpace(ref)); ok && w.cfg.Internal != nil && w.cfg.Internal(r) {
 		return
 	}
 	if hasScheme(ref, "cid") || hasScheme(ref, "mid") {

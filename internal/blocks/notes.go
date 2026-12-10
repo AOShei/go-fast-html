@@ -68,7 +68,7 @@ func (w *walker) linkRef(href string) string {
 	}
 	ref := cleanRef(href)
 	if w.cfg.Link != nil && ref != "" {
-		ref = w.cfg.Link(ref)
+		ref = w.containerLink(ref)
 	}
 	w.lastHref, w.lastRef = href, ref
 	return ref

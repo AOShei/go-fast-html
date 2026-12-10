@@ -6,7 +6,7 @@ import "github.com/go-fast-docs/go-fast-core"
 type Act uint8
 
 const (
-	ActScript   Act = iota // a script of a type a browser runs, code of it stored (inline, or in a data: address)
+	ActScript   Act = iota // a script of a type a browser runs, code of it stored (inline, or in a data: address); JavaScript in a frame's, embed's or object's data: address
 	ActHandler             // an event handler attribute (onclick): its code is stored
 	ActAddress             // the javascript: or vbscript: address of a link with text (a, area href)
 	ActResource            // any other javascript: or vbscript: address: its code is stored
