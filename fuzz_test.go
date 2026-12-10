@@ -30,6 +30,8 @@ func FuzzExtract(f *testing.F) {
 		"<select><option>a<option>b</select><input type=hidden value=v>",
 		"<svg><p>x</svg><math><mi>y</mi></math><table>z<tr><td>w</table>",
 		`<table><tr><td>a<iframe hidden id=f srcdoc="<title>t</title><p>b<iframe srcdoc='<h1>c'>">x</iframe></table>`,
+		`<iframe id=d src="data:text/html;charset=iso-8859-1,<p>caf%E9 %zz<iframe src='data:text/html;base64,PHA+aGk8L3A+!'>">x</iframe>` +
+			`<object data="data:application/xhtml+xml,<p/>y"></object><embed src="data:text/javascript,go()">`,
 		"---\ntitle: T\ntags: [a, b]\nauthors:\n  - name: A\n---\n# H\n",
 		"+++\ntitle = \"T\"\n[p]\na = [1, '2']\n+++\nx",
 		"---\nglobs: **/*.ts\n  more\n---\n",
