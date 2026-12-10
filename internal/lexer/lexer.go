@@ -678,13 +678,21 @@ func (l *Lexer) keepAttrs() []Attr {
 // next.
 var attrPool = sync.Pool{New: func() any { b := make([]Attr, attrBlock); return &b }}
 
-// Release gives the blocks of attributes back for the next document: the
-// attributes of every token the lexer returned are no longer valid. The
-// blocks are cleared, so that they keep nothing of this document.
-func (l *Lexer) Release() {
-	for _, p := range l.taken {
-		clear(*p)
-		attrPool.Put(p)
+// Taken returns the size of the blocks of attributes the lexer took from
+// attrPool.
+func (l *Lexer) Taken() int { return len(l.taken) * attrBlock * int(unsafe.Sizeof(Attr{})) }
+
+// Release gives the blocks of attributes back for the next document, when
+// pool is true; else they are left to the garbage collector. Either way
+// the attributes of every token the lexer returned are no longer valid.
+// The blocks given back are cleared, so that they keep nothing of this
+// document.
+func (l *Lexer) Release(pool bool) {
+	if pool {
+		for _, p := range l.taken {
+			clear(*p)
+			attrPool.Put(p)
+		}
 	}
 	l.taken, l.block = nil, nil
 }
