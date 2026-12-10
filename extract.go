@@ -28,7 +28,9 @@ const (
 	// held in memory while it is read.
 	DefaultMaxInputBytes = 256 << 20
 	// DefaultMaxDecodedBytes bounds the bytes decoded: the text the input
-	// becomes in UTF-8, and the images given inline as data: URIs.
+	// becomes in UTF-8, iframe srcdoc documents, the images given inline
+	// as data: URIs, and the text of data: addresses read as text (a
+	// frame's HTML or JavaScript, a script).
 	DefaultMaxDecodedBytes = 1 << 30
 	// DefaultMaxDepth is how deeply elements are nested in the tree that
 	// is read; see Extractor.MaxDepth.
@@ -65,7 +67,8 @@ const (
 //	                          EPUB's image could not be read
 //	input.unread_content      MathML formulas with no TeX annotation, their
 //	                          text read as plain text; resources given in a
-//	                          data: address and not read
+//	                          data: address and not read (a frame's HTML
+//	                          or JavaScript, and a script's, are read)
 //	input.repaired            damage read past or repaired: an EPUB's zip
 //	                          archive with no readable central directory,
 //	                          read by its local headers; rows of CSV or TSV
@@ -74,7 +77,9 @@ const (
 //	                          matter that is not YAML; a damaged MHTML file;
 //	                          SubRip and WebVTT timings that do not parse,
 //	                          text that is not a cue, a WebVTT file with
-//	                          no signature
+//	                          no signature; data: addresses read as text
+//	                          whose base64 or percent encoding breaks its
+//	                          rules
 //	input.ambiguous           a member name occurs twice in an EPUB's
 //	                          archive; the first is read
 //	child.encrypted           an embedded document of an EPUB is encrypted
@@ -797,7 +802,8 @@ type walked struct {
 	flattened int
 	// replaced counts the character references to no character read as
 	// U+FFFD, in the page and the Markdown it was made of; those in
-	// iframe srcdoc documents are in res.FrameReplaced.
+	// iframe srcdoc documents and HTML documents in data: addresses are
+	// in res.FrameReplaced.
 	replaced int
 	// left ends the warning that the text budget cut the part off, as
 	// with the number of a notebook's cells not read.
@@ -846,6 +852,41 @@ func (e *Extractor) report(part *gofastcore.Part, w walked, cut bool, pc pageCon
 		cut = true
 		part.Warn(gofastcore.SeverityError, gofastcore.WarnLimitExceeded,
 			gofastcore.DecodeLimitMessage("in an iframe srcdoc document; the rest of it was not read"))
+	}
+	if n := res.DataFrameDepth; n > 0 {
+		part.Warn(gofastcore.SeverityError, gofastcore.WarnLimitExceeded,
+			count(n, "HTML document in a data: address of a frame, embed or object is nested at the depth limit and was not read",
+				"HTML documents in data: addresses of frames, embeds or objects are nested at the depth limit and were not read"))
+	}
+	if n := res.DataCut; n > 0 {
+		part.Warn(gofastcore.SeverityError, gofastcore.WarnLimitExceeded,
+			gofastcore.DecodeLimitMessage(count(n, "data: address read as text (an HTML document, code) was cut there; the rest of it was not read",
+				"data: addresses read as text (HTML documents, code) were cut there; the rest of each was not read")))
+	}
+	if msg := dataRepairedMessage(res); msg != "" {
+		part.Warn(gofastcore.SeverityWarning, gofastcore.WarnInputRepaired, msg)
+	}
+	if n := res.DataInvalid; n > 0 {
+		part.Warn(gofastcore.SeverityWarning, gofastcore.WarnTextUnmappedGlyphs,
+			count(n, "byte sequence", "byte sequences")+" in the text read from data: addresses "+
+				map[bool]string{true: "is", false: "are"}[n == 1]+" not valid in the encoding read and "+
+				map[bool]string{true: "is", false: "are"}[n == 1]+" read as U+FFFD")
+	}
+	if l := res.DataCharsetIgnored; l.N > 0 {
+		part.Warn(gofastcore.SeverityWarning, WarnCharsetUnsupported,
+			count(l.N, "data: address names in its charset parameter an encoding", "data: addresses name in their charset parameter an encoding")+
+				" that is not decoded ("+quotedLabels(l)+"); it was ignored")
+	}
+	if l := res.DataCharsetUnsupported; l.N > 0 {
+		part.Warn(gofastcore.SeverityWarning, WarnCharsetUnsupported,
+			count(l.N, "HTML document in a data: address declares an encoding", "HTML documents in data: addresses declare an encoding")+
+				" that is not decoded ("+quotedLabels(l)+"); "+map[bool]string{true: "it was", false: "they were"}[l.N == 1]+" read as windows-1252")
+	}
+	if l := res.DataEncodingGuessed; l.N > 0 {
+		part.Warn(gofastcore.SeverityWarning, gofastcore.WarnTextEncodingDetected,
+			count(l.N, "data: address read as text declares no encoding and is not UTF-8; it was",
+				"data: addresses read as text declare no encoding and are not UTF-8; they were")+
+				" read as "+labelList(l, false)+", recognised from the bytes")
 	}
 	caps := w.caps
 	caps.Add(res.FrameCaps)
@@ -922,6 +963,44 @@ func (e *Extractor) report(part *gofastcore.Part, w walked, cut bool, pc pageCon
 		}
 	}
 	part.Finish()
+}
+
+// dataRepairedMessage is the input.repaired message for the data:
+// addresses read as text whose encoding breaks its rules, "" for none.
+func dataRepairedMessage(res *blocks.Result) string {
+	var parts []string
+	if n := res.DataBase64Repaired; n > 0 {
+		parts = append(parts, count(n, "data: address has base64 that breaks its rules", "data: addresses have base64 that breaks its rules")+
+			" (a character outside its alphabet, padding out of place, or a length base64 cannot have); what could not be read as base64 was left out")
+	}
+	if n := res.DataPercentRepaired; n > 0 {
+		parts = append(parts, count(n, "percent-encoded data: address has", "percent-encoded data: addresses have")+
+			" a % not followed by two hexadecimal digits, kept as written")
+	}
+	return strings.Join(parts, "; ")
+}
+
+// quotedLabels lists the labels of l quoted: "koi8-u", "x".
+func quotedLabels(l blocks.Labels) string {
+	return labelList(l, true)
+}
+
+// labelList lists the labels of l, quoted or not, saying when there are
+// more than it lists.
+func labelList(l blocks.Labels, quoted bool) string {
+	list := make([]string, len(l.List))
+	for i, s := range l.List {
+		s = blocksLabel(s)
+		if quoted {
+			s = fmt.Sprintf("%q", s)
+		}
+		list[i] = s
+	}
+	out := strings.Join(list, ", ")
+	if l.More {
+		out += fmt.Sprintf(" and others (only the first %d listed)", blocks.MaxLabels)
+	}
+	return out
 }
 
 // textCutMessage is the message of the warning that the text budget cut

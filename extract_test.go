@@ -585,7 +585,7 @@ func TestActiveContentMessage(t *testing.T) {
 // does not hold JSON is counted, a VBScript one stored with its language.
 // What the page gives in a data: address and does not read is counted in
 // input.unread_content (warning) on its part: a script's, an object's, a
-// plug-in's, a frame's, a stylesheet's. A script loaded from an outside
+// plug-in's, a stylesheet's (a frame's HTML is read: TestDataFrames). A script loaded from an outside
 // address is an outside reference, not unread content; an applet names a
 // plug-in outside the page.
 func TestActiveContentCode(t *testing.T) {
@@ -623,7 +623,7 @@ func TestActiveContentCode(t *testing.T) {
 	if strings.Join(external, "|") != strings.Join(want, "|") {
 		t.Errorf("external:\n got %q\nwant %q", external, want)
 	}
-	want = []string{"warning: 1 frame in a data: address, 1 object in a data: address, 1 plug-in in a data: address, 1 stylesheet in a data: address"}
+	want = []string{"warning: 1 object in a data: address, 1 plug-in in a data: address, 1 stylesheet in a data: address"}
 	if strings.Join(unread, "|") != strings.Join(want, "|") {
 		t.Errorf("unread:\n got %q\nwant %q", unread, want)
 	}
@@ -672,7 +672,9 @@ func TestActiveContentCode(t *testing.T) {
 // is the outside reference it is; one with inline code and an address
 // has both. A script in a data: address (base64 or percent encoded, in its
 // charset) is decoded and stored as inline code is, Loc the attribute's
-// value; one that cannot be decoded is counted as unread. A template or
+// value; one with no comma, whose code cannot be found, is counted as
+// unread, and base64 that breaks its rules is read past and flagged
+// (input.repaired). A template or
 // import map is stored and not counted. A link or image map area with no
 // text gives its javascript: address nowhere: its code is stored.
 func TestScriptCounting(t *testing.T) {
@@ -683,7 +685,7 @@ func TestScriptCounting(t *testing.T) {
 		`<script language="VBScript">Sub X</script><script type="text/babel">b()</script>` +
 		`<script src="data:text/javascript;charset=iso-8859-1,alert(%22caf%E9%22)"></script>` +
 		`<script src="data:text/javascript;base64,YWxlcnQoMSk="></script>` +
-		`<script src="data:text/javascript;base64,!!!"></script>` +
+		`<script src="data:text/javascript;base64,!!!"></script><script src="data:text/javascript;base64"></script>` +
 		`<p><a href="javascript:withText()">x</a><a href="javascript:noText()"> </a></p>` +
 		`<map><area href="javascript:bare()" coords="0,0,1,1"><area href="vbscript:titled" alt="Go"></map>`
 	doc := extract(t, src, nil)
@@ -696,10 +698,18 @@ func TestScriptCounting(t *testing.T) {
 			external = append(external, w.Message)
 		}
 	}
+	var repaired []string
 	for _, w := range doc.Parts[0].Warnings {
-		if w.Code == gofastcore.WarnInputUnreadContent {
+		switch w.Code {
+		case gofastcore.WarnInputUnreadContent:
 			unread = append(unread, w.Message)
+		case gofastcore.WarnInputRepaired:
+			repaired = append(repaired, w.Message)
 		}
+	}
+	// "!!!" is no base64: all of it left out, nothing stored, flagged.
+	if len(repaired) != 1 || !strings.HasPrefix(repaired[0], "1 data: address has base64 that breaks its rules") {
+		t.Errorf("repaired: %q", repaired)
 	}
 	// inline(), m(), p(), Sub X, and the two data: scripts decoded.
 	want := []string{"6 scripts (read as text into the stored part), 2 javascript: or vbscript: addresses (read as text into the stored part), " +
