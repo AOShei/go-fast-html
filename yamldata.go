@@ -188,7 +188,7 @@ func (e *Extractor) yamlStructure(ctx context.Context, src []byte, m *charset.Ma
 		case yaml.MappingStart, yaml.SequenceStart:
 			// A mapping with an anchor or a tag is not a record: a row
 			// would not show them.
-			dev = dEvent{kind: evOpen, obj: ev.Kind == yaml.MappingStart, start: start, props: ev.PropStart < ev.Start}
+			dev = dEvent{kind: evOpen, obj: ev.Kind == yaml.MappingStart, start: start, props: ev.PropStart < ev.Start, flow: ev.Flow}
 			stack = append(stack, open{mapping: ev.Kind == yaml.MappingStart, atKey: true})
 		case yaml.MappingEnd, yaml.SequenceEnd:
 			stack = stack[:len(stack)-1]

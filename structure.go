@@ -65,6 +65,7 @@ type dEvent struct {
 	kind   dEvKind
 	obj    bool   // evOpen: an object or mapping
 	props  bool   // evOpen: a YAML node with an anchor or a tag
+	flow   bool   // evOpen: a YAML collection in flow style (a one-pair mapping in a flow sequence too)
 	start  int    // the member's start: its key's for a member of an object
 	end    int    // evClose, evScalar, evRaw, evDocEnd: the end
 	key    keyRef // a member of an object
@@ -138,6 +139,7 @@ func (u dUnit) lastOf() dUnit {
 type dFrame struct {
 	obj     bool
 	virtual bool // the sequence of values of JSON Lines
+	flow    bool // a YAML collection in flow style
 	unit    dUnit
 	split   bool
 	kids    []dUnit // the members closed while it is not split
@@ -286,7 +288,7 @@ func (s *dSplitter) event(ev dEvent) bool {
 			p.flat = false
 		}
 		f := s.newFrame()
-		f.obj, f.unit, f.flat = ev.obj, u, ev.obj && !ev.props
+		f.obj, f.unit, f.flat, f.flow = ev.obj, u, ev.obj && !ev.props, ev.flow
 		f.slabMark, f.slabLen = s.slabID(), len(s.cellSlab)
 		s.stack = append(s.stack, f)
 		if p == nil {
@@ -338,7 +340,7 @@ func (s *dSplitter) event(ev dEvent) bool {
 			s.emit(nil, f.unit, f.unit)
 		case f.split:
 			s.closeSplit(f, ev.end)
-		case p == s.stack[0] && s.format == "yaml" && f.n > 0 && ev.end > 0 && s.src[ev.end-1] != ']' && s.src[ev.end-1] != '}':
+		case p == s.stack[0] && s.format == "yaml" && f.n > 0 && !f.flow:
 			// A member of the top level that is a YAML block collection:
 			// the comment lines after it indented as far as its last
 			// member are its own, as for a collection cut into blocks.
@@ -1017,7 +1019,7 @@ func (s *dSplitter) closeSplit(f *dFrame, end int) {
 				le, _ := lineAt(s.src, i)
 				ce = min(le, end)
 			}
-		} else if s.format == "yaml" && end > 0 && s.src[end-1] != ']' && s.src[end-1] != '}' {
+		} else if s.format == "yaml" && !f.flow {
 			cs, ce = s.dedentComments(f, end)
 		}
 	}

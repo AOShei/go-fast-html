@@ -437,3 +437,40 @@ func TestDataYAMLNotAllowed(t *testing.T) {
 		t.Errorf("allowed text flagged: %+v", doc.Parts[0].Warnings)
 	}
 }
+
+// TestDataYAMLFlowPairComments: a one-pair mapping in a flow sequence
+// ("? k") is a flow collection, though it ends with no bracket: the
+// comment lines after it are not taken into it as after a block
+// collection, so its block does not run over the members after it.
+func TestDataYAMLFlowPairComments(t *testing.T) {
+	src := "[x, ? \n#c\nqE, ? , ?\n#d\n ,z]\n"
+	doc := dataDoc(t, "p.yaml", src, nil)
+	end := int64(0)
+	var texts, rows []string
+	for i, bl := range doc.Parts[0].Blocks {
+		if bl.Loc.Offset < end {
+			t.Fatalf("block %d at %d, before the end of the one before, %d", i, bl.Loc.Offset, end)
+		}
+		end = bl.Loc.Offset + bl.Loc.Length
+		texts = append(texts, src[bl.Loc.Offset:end])
+		if bl.Table != nil {
+			for _, l := range bl.Table.RowLocs[bl.Table.HeaderRows:] {
+				rows = append(rows, src[l.Offset:l.Offset+l.Length])
+			}
+		}
+	}
+	if want := []string{"[x", "? \n#c\nqE", "? , ?", "#d\n ,z"}; fmt.Sprintf("%q", texts) != fmt.Sprintf("%q", want) {
+		t.Errorf("blocks %q, want %q", texts, want)
+	}
+	if strings.Join(rows, "|") != "?|?" {
+		t.Errorf("rows %q", rows)
+	}
+	// A block collection at the top level keeps the comments after it
+	// indented as far as its last member, though that member ends in a
+	// bracket.
+	src = "a:\n  - [x]\n  # c\nb: 1\n"
+	doc = dataDoc(t, "b.yaml", src, nil)
+	if bl := doc.Parts[0].Blocks; len(bl) != 2 || src[bl[0].Loc.Offset:bl[0].Loc.Offset+bl[0].Loc.Length] != "a:\n  - [x]\n  # c" {
+		t.Errorf("block collection: %+v", bl)
+	}
+}
