@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"runtime"
 	"strings"
 	"testing"
 
@@ -127,4 +128,43 @@ func TestInputReusedConcurrently(t *testing.T) {
 			t.Error(e)
 		}
 	}
+}
+
+// TestRetainedAfterLargePage: a large page's tree does not stay alive
+// after it, in the pools. A pool keeps what is put in it until the second
+// collection after, so the live heap is read after one: on this page of
+// 9 MiB, past the largest pooled input buffer, whose tree takes far more
+// than the 8 MiB of nodes and 8 MiB of attributes a document may give
+// back, 165 MiB were held before the bound; now what is left is what the
+// runtime holds of its own.
+func TestRetainedAfterLargePage(t *testing.T) {
+	var b strings.Builder
+	b.WriteString("<!doctype html><html lang=en><head><title>T</title></head><body>\n")
+	for i := 0; b.Len() < 9<<20; i++ {
+		fmt.Fprintf(&b, `<div class="c%d"><h2 id="h%d">Heading %d</h2><p title="t%d">Some text %d <a href="/l/%d">link</a> <b>bold</b> and <i>it</i>.</p><ul><li>one<li>two</ul></div>`+"\n", i%7, i, i, i, i, i)
+	}
+	b.WriteString("</body></html>")
+	src := b.String()
+	var ms runtime.MemStats
+	runtime.GC()
+	runtime.GC() // the pools emptied of what earlier tests left
+	runtime.ReadMemStats(&ms)
+	before := ms.HeapAlloc
+	doc, err := Extract(context.Background(), strings.NewReader(src), int64(len(src)), &gofastcore.Options{Name: "a.html"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if n := len(doc.Parts[0].Blocks); n < 100_000 {
+		t.Fatalf("%d blocks: the page is not as large as meant", n)
+	}
+	doc = nil
+	runtime.GC()
+	runtime.ReadMemStats(&ms)
+	runtime.KeepAlive(src)
+	const bound = 4 << 20
+	retained := int64(ms.HeapAlloc) - int64(before)
+	if retained > bound {
+		t.Errorf("%.1f MiB live after the page and a collection; at most %d MiB expected", float64(retained)/(1<<20), bound>>20)
+	}
+	t.Logf("%.2f MiB live after the page and a collection", float64(retained)/(1<<20))
 }
