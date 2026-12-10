@@ -41,8 +41,9 @@ func textAttr(attr, element string) bool {
 // the element's own text, or an image's alt text, is left out, since that
 // text is extracted already. Elements that aria-labelledby or
 // aria-describedby point to are not resolved: they are read where they
-// stand.
-func (w *walker) attrNotes(n *dom.Node) {
+// stand. A value that is the page label of a page-break marker (label)
+// is left out, since it is the blocks' Loc.PageLabel.
+func (w *walker) attrNotes(n *dom.Node, label string) {
 	if w.inHead {
 		return
 	}
@@ -62,7 +63,7 @@ func (w *walker) attrNotes(n *dom.Node) {
 			continue
 		}
 		v, ctl := cleanProse(a.Value, true)
-		if v == "" || contains(seen, v) {
+		if v == "" || v == label || contains(seen, v) {
 			continue
 		}
 		seen = append(seen, v)

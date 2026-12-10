@@ -4,6 +4,7 @@ import (
 	"context"
 	"strings"
 	"sync"
+	"unsafe"
 
 	"github.com/go-fast-docs/go-fast-html/internal/css"
 	"github.com/go-fast-docs/go-fast-html/internal/lexer"
@@ -1008,21 +1009,38 @@ func (b *builder) node(v Node) *Node {
 // nodePool holds blocks of nodes for reuse from one document to the next.
 var nodePool = sync.Pool{New: func() any { b := make([]Node, nodeBlock); return &b }}
 
+// maxPooled is the most memory a tree, its nodes and their attributes,
+// may take and still go back to the pools: 8 MiB. A larger tree gives none
+// of it back and is left to the garbage collector, as an input buffer
+// larger than 8 MiB is: a pool keeps what is put in it until the second
+// collection after, so the tree of one large page stayed alive after it,
+// in the pools, whether or not other pages came to reuse it. Of the 9,835
+// pages of the benchmark's web crawl, 4 have a tree larger than that, the
+// largest of 16.4 MiB.
+const maxPooled = 8 << 20
+
+// blockBytes is the size of a block of nodes.
+const blockBytes = nodeBlock * int(unsafe.Sizeof(Node{}))
+
 // Release gives the memory of the tree back for the next document to be
 // parsed: d, its nodes and their attributes must not be used after it.
 // Nothing made from the tree that is kept (a walk's result) may share its
 // memory. The blocks are cleared, so that they keep nothing of this
-// document alive. Release on a released Doc does nothing.
+// document alive; those of a tree larger than maxPooled are not given
+// back. Release on a released Doc does nothing.
 func (d *Doc) Release() {
 	b := d.b
 	if b == nil {
 		return
 	}
 	d.b, d.Root = nil, nil
-	for _, p := range b.taken {
-		clear(*p)
-		nodePool.Put(p)
+	pool := len(b.taken)*blockBytes+b.lx.Taken() <= maxPooled
+	if pool {
+		for _, p := range b.taken {
+			clear(*p)
+			nodePool.Put(p)
+		}
 	}
 	b.taken, b.nodes = nil, nil
-	b.lx.Release()
+	b.lx.Release(pool)
 }

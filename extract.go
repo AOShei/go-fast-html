@@ -670,6 +670,10 @@ type pageConfig struct {
 	charset string
 	// chapter: the page is a chapter of an EPUB.
 	chapter bool
+	// pageTargets and pageStart: where the publication's page list says
+	// the pages of an EPUB chapter begin (blocks.Config).
+	pageTargets map[string]string
+	pageStart   string
 	// notebook: the pages are the cells of a notebook.
 	notebook bool
 	// frontMatter, when set, receives the front matter of a Markdown
@@ -831,7 +835,7 @@ func (e *Extractor) walk(ctx context.Context, page []byte, source func(int) int6
 	defer tree.Release()
 	res, err := blocks.Walk(ctx, tree.Root, blocks.Config{
 		Spans: opts.Spans, Images: opts.Images, Budget: pc.text, Decode: pc.decode, Source: source, Image: pc.image, Internal: pc.internal, Path: pc.path, Link: pc.link,
-		MaxDepth: e.MaxDepth,
+		PageTargets: pc.pageTargets, PageStart: pc.pageStart, MaxDepth: e.MaxDepth,
 	})
 	if err != nil {
 		return walked{}, err
@@ -918,6 +922,10 @@ func (e *Extractor) report(part *gofastcore.Part, w walked, cut bool, pc pageCon
 	if res.AnchorsLeftOut > 0 {
 		part.Warn(gofastcore.SeverityError, gofastcore.WarnLimitExceeded,
 			count(res.AnchorsLeftOut, "element has an id", "elements have an id")+fmt.Sprintf(" (or an a its name) longer than %d bytes, not used as Loc.Anchor", blocks.MaxAnchor))
+	}
+	if res.PageLabelsLeftOut > 0 {
+		part.Warn(gofastcore.SeverityError, gofastcore.WarnLimitExceeded,
+			count(res.PageLabelsLeftOut, "page-break marker has a label", "page-break markers have a label")+fmt.Sprintf(" longer than %d bytes, not used as Loc.PageLabel: the blocks on those pages have none", blocks.MaxPageLabel))
 	}
 	if res.AnchorSpansLeftOut > 0 {
 		part.Warn(gofastcore.SeverityError, gofastcore.WarnLimitExceeded,
