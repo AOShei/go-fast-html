@@ -414,3 +414,63 @@ func TestDataYAMLFlowPairRows(t *testing.T) {
 		t.Errorf("rows %q; blocks %+v", rows, doc.Parts[0].Blocks)
 	}
 }
+
+// TestDataYAMLNotAllowed: characters YAML does not allow (NUL, the other
+// control characters but tab and line breaks, U+FFFE, U+FFFF) are read
+// as the text around them, each block at its own text, and one
+// input.repaired (info) on the part counts them.
+func TestDataYAMLNotAllowed(t *testing.T) {
+	src := "a: x\x00y\nb: z\x7f\nc: \xef\xbf\xbf\n"
+	doc := dataDoc(t, "n.yaml", src, nil)
+	var texts []string
+	for _, bl := range doc.Parts[0].Blocks {
+		texts = append(texts, src[bl.Loc.Offset:bl.Loc.Offset+bl.Loc.Length])
+	}
+	if want := []string{"a: x\x00y", "b: z\x7f", "c: \xef\xbf\xbf"}; fmt.Sprintf("%q", texts) != fmt.Sprintf("%q", want) {
+		t.Errorf("blocks at %q, want %q", texts, want)
+	}
+	msgs := csvWarnings(doc, gofastcore.WarnInputRepaired)
+	if len(msgs) != 1 || !strings.HasPrefix(msgs[0], "3 characters YAML does not allow are in the file") {
+		t.Errorf("warnings %+v", doc.Parts[0].Warnings)
+	}
+	if doc = dataDoc(t, "ok.yaml", "a: b\tc\r\nd: \"\\u0085\"\n", nil); hasWarning(doc, gofastcore.WarnInputRepaired) || len(csvWarnings(doc, gofastcore.WarnInputRepaired)) > 0 {
+		t.Errorf("allowed text flagged: %+v", doc.Parts[0].Warnings)
+	}
+}
+
+// TestDataYAMLFlowPairComments: a one-pair mapping in a flow sequence
+// ("? k") is a flow collection, though it ends with no bracket: the
+// comment lines after it are not taken into it as after a block
+// collection, so its block does not run over the members after it.
+func TestDataYAMLFlowPairComments(t *testing.T) {
+	src := "[x, ? \n#c\nqE, ? , ?\n#d\n ,z]\n"
+	doc := dataDoc(t, "p.yaml", src, nil)
+	end := int64(0)
+	var texts, rows []string
+	for i, bl := range doc.Parts[0].Blocks {
+		if bl.Loc.Offset < end {
+			t.Fatalf("block %d at %d, before the end of the one before, %d", i, bl.Loc.Offset, end)
+		}
+		end = bl.Loc.Offset + bl.Loc.Length
+		texts = append(texts, src[bl.Loc.Offset:end])
+		if bl.Table != nil {
+			for _, l := range bl.Table.RowLocs[bl.Table.HeaderRows:] {
+				rows = append(rows, src[l.Offset:l.Offset+l.Length])
+			}
+		}
+	}
+	if want := []string{"[x", "? \n#c\nqE", "? , ?", "#d\n ,z"}; fmt.Sprintf("%q", texts) != fmt.Sprintf("%q", want) {
+		t.Errorf("blocks %q, want %q", texts, want)
+	}
+	if strings.Join(rows, "|") != "?|?" {
+		t.Errorf("rows %q", rows)
+	}
+	// A block collection at the top level keeps the comments after it
+	// indented as far as its last member, though that member ends in a
+	// bracket.
+	src = "a:\n  - [x]\n  # c\nb: 1\n"
+	doc = dataDoc(t, "b.yaml", src, nil)
+	if bl := doc.Parts[0].Blocks; len(bl) != 2 || src[bl[0].Loc.Offset:bl[0].Loc.Offset+bl[0].Loc.Length] != "a:\n  - [x]\n  # c" {
+		t.Errorf("block collection: %+v", bl)
+	}
+}

@@ -271,3 +271,50 @@ func TestOffsetPositions(t *testing.T) {
 		}
 	}
 }
+
+// TestNotPrintableSpans: characters YAML does not allow are read as the
+// text around them, and a byte that is not valid UTF-8 is one character:
+// a byte that claims a longer sequence (\xff claims four) does not take
+// the line break or the text after it into the scalar.
+func TestNotPrintableSpans(t *testing.T) {
+	for _, tt := range []struct {
+		src  string
+		want []string // the scalars' spans, in order
+	}{
+		{"0\xff\n", []string{"0\xff"}},
+		{"a: x\xee\nb: y\n", []string{"a", "x\xee", "b", "y"}},
+		{"- \xf0\n- z\n", []string{"\xf0", "z"}},
+		{"[\xe2\x82, q]", []string{"\xe2\x82", "q"}},
+		{"k\x00: v\x01w\x7f\n", []string{"k\x00", "v\x01w\x7f"}},
+	} {
+		evs := eventsOf(t, tt.src)
+		if err := checkOffsets([]byte(tt.src), evs); err != nil {
+			t.Errorf("%q: %v", tt.src, err)
+		}
+		var got []string
+		for _, ev := range evs {
+			if ev.Kind == Scalar {
+				got = append(got, tt.src[ev.Start:ev.End])
+			}
+		}
+		if fmt.Sprintf("%q", got) != fmt.Sprintf("%q", tt.want) {
+			t.Errorf("%q: scalars %q, want %q", tt.src, got, tt.want)
+		}
+	}
+}
+
+func TestNotPrintable(t *testing.T) {
+	for src, want := range map[string]int{
+		"a: b\n\tc\r\n":            0,
+		"\xc2\x85\xc2\xa0":         0, // NEL and no-break space are allowed
+		"\xef\xbb\xbfa":            0, // a byte order mark
+		"\x00\x01\x1f\x7f":         4,
+		"\xc2\x80\xc2\x9f":         2, // C1 controls
+		"\xef\xbf\xbe\xef\xbf\xbf": 2, // U+FFFE, U+FFFF
+		"\xff\xe2\x82":             3, // not UTF-8: one each byte
+	} {
+		if got := NotPrintable([]byte(src)); got != want {
+			t.Errorf("%q: %d, want %d", src, got, want)
+		}
+	}
+}

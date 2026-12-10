@@ -54,6 +54,9 @@ type frontMatter struct {
 	// strings (an escape TOML does not have, a quote not escaped): their
 	// text is as written between their quotes.
 	notTOML int
+	// notPrintable counts the characters of YAML front matter that YAML
+	// does not allow (yaml.NotPrintable), read as the text around them.
+	notPrintable int
 }
 
 // fmValue is one value of the front matter: its key path and its text
@@ -108,6 +111,7 @@ func findFrontMatter(src []byte) (frontMatter, bool) {
 			content := src[cstart:pos]
 			if fence == "---" {
 				fm.lang = "yaml"
+				fm.notPrintable = yaml.NotPrintable(content)
 				values, cut, why := yamlFrontMatter(content)
 				if why != "" {
 					// Front matter that is not YAML, as Cursor's rules

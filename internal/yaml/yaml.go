@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"unicode/utf8"
 )
 
 // EventKind is the kind of an Event.
@@ -173,4 +174,30 @@ func (p *Parser) Next() (Event, error) {
 		p.lastEnd = ev.End
 	}
 	return ev, nil
+}
+
+// NotPrintable counts the characters of src that YAML does not allow in
+// a stream (YAML 1.2.2, c-printable): the C0 control characters but tab,
+// line feed and carriage return; DEL; the C1 control characters but NEL
+// (U+0085); U+FFFE and U+FFFF; and each byte that is not part of a
+// valid UTF-8 sequence. The parser reads them as it reads the characters
+// around them.
+func NotPrintable(src []byte) int {
+	n := 0
+	for i := 0; i < len(src); {
+		c := src[i]
+		if c < utf8.RuneSelf {
+			if c < 0x20 && c != '\t' && c != '\n' && c != '\r' || c == 0x7F {
+				n++
+			}
+			i++
+			continue
+		}
+		r, size := utf8.DecodeRune(src[i:])
+		if r == utf8.RuneError && size == 1 || r >= 0x80 && r <= 0x9F && r != 0x85 || r == 0xFFFE || r == 0xFFFF {
+			n++
+		}
+		i += size
+	}
+	return n
 }

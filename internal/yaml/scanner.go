@@ -144,24 +144,15 @@ func (s *scanner) plainSafe(k int) bool {
 	return s.flowLevel == 0 || !isFlowInd(s.at(k))
 }
 
-func runeLen(c byte) int {
-	switch {
-	case c < 0xC0:
-		return 1
-	case c < 0xE0:
-		return 2
-	case c < 0xF0:
-		return 3
-	}
-	return 4
-}
-
-// skip advances over one character (not a line break).
+// skip advances over one character (not a line break): a UTF-8
+// sequence, or one byte when the bytes there are not one (a byte that
+// claims a longer sequence must not take the line break after it).
 func (s *scanner) skip() {
-	n := runeLen(s.src[s.pos])
-	s.pos += n
-	if s.pos > len(s.src) {
-		s.pos = len(s.src)
+	if s.src[s.pos] < utf8.RuneSelf {
+		s.pos++
+	} else {
+		_, n := utf8.DecodeRune(s.src[s.pos:])
+		s.pos += n
 	}
 	s.col++
 }
