@@ -29,6 +29,14 @@ type Config struct {
 	// counted as an external reference. Both are nil for a page alone.
 	Image    func(src string) (ImageRef, bool)
 	Internal func(ref string) bool
+	// PageTargets gives, by element id, the label of each page that the
+	// publication's page list says begins at that element of the page
+	// (an EPUB's page-list or pageList entries for its member), and
+	// PageStart that of a page it says begins at the start of the page.
+	// Both are unset for a page alone. Page-break markers the page itself
+	// declares are read without them (pageBreak).
+	PageTargets map[string]string
+	PageStart   string
 	// Path is the member the page is in a container (an EPUB chapter's
 	// path), and Link writes a link's address inside the container with
 	// the member it names and its fragment ("text/notes.xhtml#n1"), an
@@ -83,6 +91,9 @@ type Result struct {
 	// LanguagesLeftOut counts the code blocks whose language is longer
 	// than MaxLang, left out.
 	LanguagesLeftOut int
+	// PageLabelsLeftOut counts the page labels longer than MaxPageLabel,
+	// not used as Loc.PageLabel: the blocks on those pages have none.
+	PageLabelsLeftOut int
 	// AnchorSpansLeftOut counts the ids inside a block left with no
 	// anchor span, MaxOpenAnchors being open or waiting for text.
 	AnchorSpansLeftOut int
@@ -193,6 +204,11 @@ type walker struct {
 	// noteRefs: the note references, in the order met.
 	footnoteIDs map[int]string
 	noteRefs    []noteRefAt
+	// pages are the pages begun in the page, in the order of their
+	// offsets (pageBreak); muted is the page-break marker whose text is
+	// its label, which is not read as text.
+	pages []pageStart
+	muted *dom.Node
 }
 
 // newBuf returns a buffer whose dropped control characters are counted
@@ -222,6 +238,9 @@ func Walk(ctx context.Context, root *dom.Node, cfg Config) (*Result, error) {
 }
 
 func (w *walker) children(n *dom.Node) {
+	if n == w.muted {
+		return
+	}
 	for c := n.FirstChild; c != nil && !w.stop; c = c.Next {
 		w.node(c)
 	}
@@ -235,6 +254,9 @@ func (w *walker) node(n *dom.Node) {
 	}
 	switch n.Type {
 	case dom.TextNode:
+		if w.buf.first < 0 && !isBlank(n.Text) {
+			w.buf.first = n.Start
+		}
 		w.buf.add(n.Text, n.WS, n.Display, false)
 		w.buf.cover(n.Start, n.End)
 	case dom.CommentNode:
@@ -245,8 +267,12 @@ func (w *walker) node(n *dom.Node) {
 }
 
 func (w *walker) element(n *dom.Node) {
+	label, mute := w.pageBreak(n)
+	if mute {
+		w.muted = n
+	}
 	w.activeAttrs(n)
-	w.attrNotes(n)
+	w.attrNotes(n, label)
 	w.itemValue(n)
 	if w.cell == 0 && !w.inHead && isFootnote(n) {
 		w.footnote(n)
@@ -634,6 +660,10 @@ func (w *walker) flush() {
 			b.Kind, b.Level = gofastcore.KindQuote, uint8(min(w.quote, 255))
 		}
 		b.Loc = w.loc(w.buf.start, w.buf.end, w.buf.anchor)
+		if w.buf.first >= 0 && w.frame == nil {
+			// The block is on the page its text begins on.
+			b.Loc.PageLabel = w.pageAt(w.buf.first)
+		}
 		w.emit(b)
 	}
 	w.buf.reset()
@@ -772,6 +802,7 @@ func (w *walker) loc(start, end int, anchor string) gofastcore.Location {
 		l.Length = w.cfg.Source(end) - l.Offset
 	}
 	l.Anchor = anchor
+	l.PageLabel = w.pageAt(start)
 	return l
 }
 

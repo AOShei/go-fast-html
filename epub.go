@@ -130,12 +130,15 @@ func (e *Extractor) epub(ctx context.Context, doc *gofastcore.Document, src []by
 	navPath := ""
 	var entries []epub.Entry
 	var tocCut epub.Cut
+	var pages []epub.Page // the page list
+	pagesCut := false
 	for _, it := range pkg.Manifest {
 		if hasProperty(it.Properties, "nav") && it.Path != "" && locked(it.Path) == "" {
 			b, err := a.Read(it.Path, decode, epub.MaxXML)
 			if err == nil {
 				navPath = it.Path
-				entries, tocCut = epub.Nav(ctx, it.Path, b)
+				nv := epub.ReadNav(ctx, it.Path, b)
+				entries, tocCut, pages, pagesCut = nv.Entries, nv.Cut, nv.Pages, nv.PagesCut
 			} else {
 				tocLimit(doc, "navigation document", err)
 			}
@@ -153,12 +156,32 @@ func (e *Extractor) epub(ctx context.Context, doc *gofastcore.Document, src []by
 			}
 		}
 	}
-	if len(entries) == 0 && ncxPath != "" && locked(ncxPath) == "" {
+	// The NCX gives the table of contents where the navigation document
+	// gives none, and the page list where it gives none.
+	if (len(entries) == 0 || len(pages) == 0) && ncxPath != "" && locked(ncxPath) == "" {
 		if b, err := a.Read(ncxPath, decode, epub.MaxXML); err == nil {
-			entries, tocCut = epub.NCX(ncxPath, b)
-		} else {
+			nv := epub.ReadNCX(ncxPath, b)
+			if len(entries) == 0 {
+				entries, tocCut = nv.Entries, nv.Cut
+			}
+			if len(pages) == 0 {
+				pages, pagesCut = nv.Pages, nv.PagesCut
+			}
+		} else if len(entries) == 0 {
 			tocLimit(doc, "NCX", err)
+		} else {
+			pageListLimit(doc, err)
 		}
+	}
+	if pagesCut {
+		doc.Warn(gofastcore.SeverityError, gofastcore.WarnLimitExceeded,
+			fmt.Sprintf("the page list has more than %d entries; the rest were not read, and the blocks on those pages have no page label", epub.MaxEntries))
+	}
+	pageTargets, pageStarts, longLabels := pageList(pages, spineIndex)
+	if longLabels > 0 {
+		doc.Warn(gofastcore.SeverityError, gofastcore.WarnLimitExceeded,
+			fmt.Sprintf("%s longer than %d bytes, not used as Loc.PageLabel: the blocks on those pages have none",
+				count(longLabels, "page list entry has a label", "page list entries have a label"), blocks.MaxPageLabel))
 	}
 	if tocCut.Entries {
 		doc.Warn(gofastcore.SeverityError, gofastcore.WarnLimitExceeded,
@@ -246,7 +269,8 @@ func (e *Extractor) epub(ctx context.Context, doc *gofastcore.Document, src []by
 			part.Warn(gofastcore.SeverityError, gofastcore.WarnPartFailed, "the chapter is encrypted and was not read")
 			part.Warn(gofastcore.SeverityError, WarnEncrypted, "encrypted with "+blocksLabel(encrypted[it.Path]))
 		default:
-			cut, err := e.chapter(ctx, a, pkg, it, opts, text, decode, &part, t, shown, locked, &noteRefs)
+			cut, err := e.chapter(ctx, a, pkg, it, opts, text, decode, &part, t, shown, locked, &noteRefs,
+				pageTargets[it.Path], pageStarts[it.Path])
 			if err != nil {
 				return nil, err
 			}
@@ -407,6 +431,58 @@ func encryptionError(err error) error {
 	return fmt.Errorf("gofasthtml: %v; which chapters are encrypted is not known, so none was read: %w", err, gofastcore.ErrMalformed)
 }
 
+// pageList gives, for each member a page of the page list begins in, the
+// label of each page by the id of the element it begins at, and the label
+// of a page that begins at the start of the member: the entries of the
+// list in its order, so that of two at one place the later holds after
+// it. The labels are cleaned as the table of contents' titles are; one
+// longer than blocks.MaxPageLabel is left out, the page given no label,
+// and counted (long). Only the members of the spine are read as pages.
+func pageList(pages []epub.Page, spine map[string]int) (targets map[string]map[string]string, starts map[string]string, long int) {
+	for _, p := range pages {
+		if spine[p.Path] == 0 {
+			continue
+		}
+		label, _ := blocks.Clean(p.Label)
+		if p.Long || len(label) > blocks.MaxPageLabel {
+			label = ""
+			long++
+		}
+		frag := p.Fragment
+		if u, err := url.PathUnescape(frag); err == nil && utf8.ValidString(u) {
+			frag = u
+		}
+		if frag = blocks.CleanRef(frag); frag == "" {
+			if starts == nil {
+				starts = map[string]string{}
+			}
+			starts[p.Path] = label
+			continue
+		}
+		if targets == nil {
+			targets = map[string]map[string]string{}
+		}
+		if targets[p.Path] == nil {
+			targets[p.Path] = map[string]string{}
+		}
+		targets[p.Path][frag] = label
+	}
+	return targets, starts, long
+}
+
+// pageListLimit warns that the NCX, read for its page list alone, was
+// not read for a limit.
+func pageListLimit(doc *gofastcore.Document, err error) {
+	switch {
+	case errors.Is(err, epub.ErrTooLarge):
+		doc.Warn(gofastcore.SeverityError, gofastcore.WarnLimitExceeded,
+			fmt.Sprintf("the NCX is larger than %d MiB and was not read; its page list, if it has one, gives no page labels", epub.MaxXML>>20))
+	case errors.Is(err, epub.ErrBudget):
+		doc.Warn(gofastcore.SeverityError, gofastcore.WarnLimitExceeded,
+			gofastcore.DecodeLimitMessage("the NCX was not read, and its page list, if it has one, gives no page labels"))
+	}
+}
+
 // tocLimit warns that a table of contents document was not read for a
 // limit.
 func tocLimit(doc *gofastcore.Document, what string, err error) {
@@ -430,7 +506,7 @@ func emptyChapter() gofastcore.Part {
 // chapter reads one content document of the spine into part.
 func (e *Extractor) chapter(ctx context.Context, a *epub.Archive, pkg *epub.Package, it *epub.Item, opts *gofastcore.Options,
 	text *gofastcore.TextBudget, decode *gofastcore.DecodeBudget, part *gofastcore.Part, t *tally, shown map[string]bool,
-	locked func(string) string, refs *[]blocks.NoteRef) (textCut bool, err error) {
+	locked func(string) string, refs *[]blocks.NoteRef, pageTargets map[string]string, pageStart string) (textCut bool, err error) {
 	b, err := a.Read(it.Path, decode, -1)
 	if err != nil {
 		if errors.Is(err, epub.ErrBudget) {
@@ -493,6 +569,8 @@ func (e *Extractor) chapter(ctx context.Context, a *epub.Archive, pkg *epub.Pack
 			return p + "#" + frag
 		},
 		noDataElsewhere: func() int { return overBudget + encImages },
+		pageTargets:     pageTargets,
+		pageStart:       pageStart,
 	}
 	res, err := e.page(ctx, b, "html", pc, part, t)
 	if err != nil {
