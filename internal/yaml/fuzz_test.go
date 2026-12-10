@@ -35,6 +35,7 @@ func FuzzParser(f *testing.F) {
 		}
 		p := NewParser(src, Limits{MaxDepth: 64})
 		var stack []EventKind
+		var evs []Event
 		budget := 8*len(src) + 64
 		for {
 			ev, err := p.Next()
@@ -54,6 +55,7 @@ func FuzzParser(f *testing.F) {
 			if ev.Start < 0 || ev.End > len(src) || ev.Start > ev.End || ev.PropStart > ev.Start || ev.PropStart < 0 {
 				t.Fatalf("%v: bad span [%d,%d) prop %d of %d", ev.Kind, ev.Start, ev.End, ev.PropStart, len(src))
 			}
+			evs = append(evs, ev)
 			switch ev.Kind {
 			case StreamStart, DocumentStart, MappingStart, SequenceStart:
 				stack = append(stack, ev.Kind)
@@ -68,6 +70,11 @@ func FuzzParser(f *testing.F) {
 		}
 		if len(stack) != 0 {
 			t.Fatalf("%d left open", len(stack))
+		}
+		// Nodes are inside their collections, by their offsets: the
+		// structured-data reader cuts the file by them.
+		if err := checkNesting(evs); err != nil {
+			t.Fatal(err)
 		}
 		checkVerbatim(t, src)
 	})

@@ -390,3 +390,27 @@ func TestDataNotParsed(t *testing.T) {
 		t.Errorf("one long line: %+v", bl)
 	}
 }
+
+// TestDataYAMLFlowPairRows: the items of a flow sequence that are "?"
+// alone or "? key" are one-pair mappings, rows of a table; each row's
+// location is its own text, never one that ends before it begins (the
+// empty key of "?" alone was placed at the end of the item before).
+func TestDataYAMLFlowPairRows(t *testing.T) {
+	src := "[a, ? , ? b, c]\n"
+	doc := dataDoc(t, "p.yaml", src, nil)
+	var rows []string
+	for _, bl := range doc.Parts[0].Blocks {
+		if bl.Table == nil {
+			continue
+		}
+		for i, l := range bl.Table.RowLocs[bl.Table.HeaderRows:] {
+			if l.Offset < bl.Loc.Offset || l.Length < 0 || l.Offset+l.Length > bl.Loc.Offset+bl.Loc.Length {
+				t.Fatalf("row %d at %d+%d, table at %d+%d", i, l.Offset, l.Length, bl.Loc.Offset, bl.Loc.Length)
+			}
+			rows = append(rows, src[l.Offset:l.Offset+l.Length])
+		}
+	}
+	if strings.Join(rows, "|") != "?|? b" {
+		t.Errorf("rows %q; blocks %+v", rows, doc.Parts[0].Blocks)
+	}
+}
