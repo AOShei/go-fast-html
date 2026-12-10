@@ -9,11 +9,6 @@ import (
 
 // checkOffsets checks the offset invariants of the events of src.
 func checkOffsets(src []byte, evs []Event) error {
-	type open struct {
-		ev     Event
-		maxEnd int
-	}
-	var stack []open
 	for i, ev := range evs {
 		if ev.Start < 0 || ev.End > len(src) || ev.Start > ev.End || ev.PropStart > ev.Start || ev.PropStart < 0 {
 			return fmt.Errorf("event %d %v: bad span [%d,%d) prop %d", i, ev.Kind, ev.Start, ev.End, ev.PropStart)
@@ -77,11 +72,24 @@ func checkOffsets(src []byte, evs []Event) error {
 				return fmt.Errorf("event %d %v: start %d at %q", i, ev.Kind, ev.Start, src[ev.Start:min(len(src), ev.Start+10)])
 			}
 		}
-		// nesting
+	}
+	return checkNesting(evs)
+}
+
+// checkNesting checks that the events nest by their offsets: a node
+// begins at or after the start of the collection it is in, and a
+// collection ends at or after its start and the ends of its nodes.
+func checkNesting(evs []Event) error {
+	type open struct {
+		ev     Event
+		maxEnd int
+	}
+	var stack []open
+	for i, ev := range evs {
 		if len(stack) > 0 {
 			top := &stack[len(stack)-1]
 			switch ev.Kind {
-			case MappingEnd, SequenceEnd, DocumentEnd:
+			case MappingEnd, SequenceEnd, DocumentEnd, StreamEnd:
 			default:
 				if ev.PropStart < top.ev.Start && top.ev.Kind != StreamStart {
 					return fmt.Errorf("event %d %v at %d starts before its parent %v at %d", i, ev.Kind, ev.PropStart, top.ev.Kind, top.ev.Start)
@@ -98,8 +106,8 @@ func checkOffsets(src []byte, evs []Event) error {
 			}
 			top := stack[len(stack)-1]
 			stack = stack[:len(stack)-1]
-			if ev.Kind != StreamEnd && top.maxEnd > ev.End {
-				return fmt.Errorf("event %d %v at %d: a child ends at %d", i, ev.Kind, ev.End, top.maxEnd)
+			if ev.Kind != StreamEnd && (top.maxEnd > ev.End || ev.End < top.ev.Start) {
+				return fmt.Errorf("event %d %v at %d: begun at %d, a child ends at %d", i, ev.Kind, ev.End, top.ev.Start, top.maxEnd)
 			}
 			if len(stack) > 0 {
 				p := &stack[len(stack)-1]
@@ -225,6 +233,15 @@ func TestOffsetPositions(t *testing.T) {
 			{MappingStart, 1, 1}, {Scalar, 1, 2}, {Scalar, 3, 3}, {MappingEnd, 3, 3},
 			{MappingStart, 6, 6}, {Scalar, 7, 8}, {Scalar, 8, 8}, {MappingEnd, 9, 9},
 			{SequenceEnd, 10, 10}, {DocumentEnd, 10, 10}, {StreamEnd, 10, 10}}},
+		// [a, ? , ? b]: a "?" alone is a pair whose empty key and value
+		// are after it, not at the end of the item before.
+		{"[a, ? , ? b]", []pos{{StreamStart, 0, 0}, {DocumentStart, 0, 0}, {SequenceStart, 0, 0},
+			{Scalar, 1, 2}, {MappingStart, 4, 4}, {Scalar, 5, 5}, {Scalar, 5, 5}, {MappingEnd, 5, 5},
+			{MappingStart, 8, 8}, {Scalar, 10, 11}, {Scalar, 11, 11}, {MappingEnd, 11, 11},
+			{SequenceEnd, 12, 12}, {DocumentEnd, 12, 12}, {StreamEnd, 12, 12}}},
+		{"[? ]", []pos{{StreamStart, 0, 0}, {DocumentStart, 0, 0}, {SequenceStart, 0, 0},
+			{MappingStart, 1, 1}, {Scalar, 2, 2}, {Scalar, 2, 2}, {MappingEnd, 2, 2},
+			{SequenceEnd, 4, 4}, {DocumentEnd, 4, 4}, {StreamEnd, 4, 4}}},
 		// ? a\n: b\n
 		{"? a\n: b\n", []pos{{StreamStart, 0, 0}, {DocumentStart, 0, 0}, {MappingStart, 0, 0},
 			{Scalar, 2, 3}, {Scalar, 6, 7}, {MappingEnd, 7, 7}, {DocumentEnd, 7, 7}, {StreamEnd, 8, 8}}},
@@ -242,6 +259,9 @@ func TestOffsetPositions(t *testing.T) {
 	}
 	for _, tt := range tests {
 		evs := eventsOf(t, tt.src)
+		if err := checkOffsets([]byte(tt.src), evs); err != nil {
+			t.Errorf("%q: %v", tt.src, err)
+		}
 		var got []pos
 		for _, ev := range evs {
 			got = append(got, pos{ev.Kind, ev.Start, ev.End})

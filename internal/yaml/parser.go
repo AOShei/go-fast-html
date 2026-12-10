@@ -441,6 +441,10 @@ func (p *Parser) flowSeqEntry(first bool) (Event, error) {
 				return Event{}, err
 			}
 			if t.kind == tokKey {
+				// The "?" is taken here: an empty key or value of the
+				// pair, and the pair's end, are after it (as in a block
+				// mapping), not at the end of the entry before it.
+				p.lastEnd = t.end.pos
 				p.s.next()
 			}
 			p.state = stFlowSeqPairKey
