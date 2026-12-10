@@ -11,7 +11,6 @@ import (
 	"unicode/utf8"
 
 	"github.com/go-fast-docs/go-fast-core"
-	"github.com/go-fast-docs/go-fast-core/charset"
 	"github.com/go-fast-docs/go-fast-html/internal/dom"
 	"github.com/go-fast-docs/go-fast-html/internal/lexer"
 )
@@ -752,32 +751,4 @@ func scriptURLLanguage(s string) string {
 		return "vbscript"
 	}
 	return "javascript"
-}
-
-// dataText decodes the text a data: address holds (base64 or percent
-// encoded) in the character set its charset parameter names, UTF-8 when
-// it names none or one not decoded (a byte order mark decides first). The
-// text is cleaned as verbatim text is. ok is false when the address cannot
-// be decoded, or its bytes would pass the decode budget.
-func (w *walker) dataText(s string) (text string, ok bool) {
-	_, data, ok, _ := w.dataURI(s)
-	if !ok {
-		return "", false
-	}
-	head, _, _ := strings.Cut(s[5:], ",")
-	label := ""
-	for _, p := range strings.Split(head, ";")[1:] {
-		if k, v, found := strings.Cut(p, "="); found && strings.EqualFold(strings.TrimSpace(k), "charset") {
-			label = strings.Trim(strings.TrimSpace(v), "\"'")
-		}
-	}
-	enc := charset.SniffText(data, label)
-	out, _, _, cut := charset.Decode(data, enc, max(w.cfg.Decode.Left(), 0))
-	if cut {
-		return "", false
-	}
-	b := w.newBuf()
-	b.add(string(out), dom.Pre, 0, true)
-	text, _, _ = b.verbatimText()
-	return text, true
 }
