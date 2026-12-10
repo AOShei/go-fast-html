@@ -35,7 +35,7 @@ This library produces no running headers and footers itself; `-furniture` is the
 | 200 | 5.14 s | 106 MB | 0.70 s | 619 MB |
 | 400 | 4.92 s | 199 MB | 0.65 s | 1,116 MB |
 
-**Status: v0.15.0 (2026-12-08), on go-fast-core v0.5.0 (schema 0.4).** The changes are in [`CHANGELOG.md`](CHANGELOG.md).
+**Status: v0.16.0 (2026-12-10), on go-fast-core v0.6.4 (schema 0.4).** The changes are in [`CHANGELOG.md`](CHANGELOG.md).
 
 ## What is read
 
