@@ -71,9 +71,9 @@ func FuzzParser(f *testing.F) {
 		if len(stack) != 0 {
 			t.Fatalf("%d left open", len(stack))
 		}
-		// Nodes are inside their collections, by their offsets: the
-		// structured-data reader cuts the file by them.
-		if err := checkNesting(evs); err != nil {
+		// The offsets are right (spans, where each node starts, nesting):
+		// the structured-data reader cuts the file by them.
+		if err := checkOffsets(src, evs); err != nil {
 			t.Fatal(err)
 		}
 		checkVerbatim(t, src)

@@ -119,6 +119,15 @@ func (e *Extractor) dataText(ctx context.Context, doc *gofastcore.Document, src 
 				count(s.rawLines, "line is", "lines are")+" not JSON and "+map[bool]string{true: "is", false: "are"}[s.rawLines == 1]+
 					" kept as written, a code block each ("+paths+")")
 		}
+		if format == "yaml" {
+			// Characters YAML does not allow are read as those around
+			// them are: as written, and said.
+			if n := yaml.NotPrintable(decoded); n > 0 {
+				part.Warn(gofastcore.SeverityInfo, gofastcore.WarnInputRepaired,
+					count(n, "character YAML does not allow is", "characters YAML does not allow are")+
+						" in the file (control characters but tab and line breaks, U+FFFE, U+FFFF), read as the text around them")
+			}
+		}
 		if s.controls > 0 {
 			part.Warn(gofastcore.SeverityInfo, gofastcore.WarnTextControlCharactersRemoved, controlsMessage(s.controls, "the text"))
 		}

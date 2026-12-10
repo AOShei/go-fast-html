@@ -486,13 +486,21 @@ func (e *Extractor) extract(ctx context.Context, r io.ReaderAt, size int64, opts
 			doc.Warn(gofastcore.SeverityError, gofastcore.WarnLimitExceeded,
 				fmt.Sprintf("%s of the front matter left out of the metadata past %d (whole in its block)", count(listLeft, "author or keyword", "authors and keywords"), blocks.MaxMetaList))
 		}
+		// What was read past in the front matter: one warning, a code
+		// being raised once on the document.
+		var repaired []string
 		if fm.notYAML != "" {
-			doc.Warn(gofastcore.SeverityInfo, gofastcore.WarnInputRepaired,
-				"the front matter is not YAML ("+fm.notYAML+"); its values were read line by line as key: value")
+			repaired = append(repaired, "the front matter is not YAML ("+fm.notYAML+"); its values were read line by line as key: value")
+		}
+		if fm.notPrintable > 0 {
+			repaired = append(repaired, "the front matter has "+count(fm.notPrintable, "character", "characters")+
+				" YAML does not allow (control characters but tab and line breaks, U+FFFE, U+FFFF), read as the text around them")
 		}
 		if fm.notTOML > 0 {
-			doc.Warn(gofastcore.SeverityInfo, gofastcore.WarnInputRepaired,
-				"the TOML front matter has "+count(fm.notTOML, "string", "strings")+" not valid in TOML (an escape TOML does not have, or a quote not escaped); each is in the metadata as written between its quotes")
+			repaired = append(repaired, "the TOML front matter has "+count(fm.notTOML, "string", "strings")+" not valid in TOML (an escape TOML does not have, or a quote not escaped); each is in the metadata as written between its quotes")
+		}
+		if len(repaired) > 0 {
+			doc.Warn(gofastcore.SeverityInfo, gofastcore.WarnInputRepaired, strings.Join(repaired, "; "))
 		}
 		if fm.valuesCut {
 			doc.Warn(gofastcore.SeverityError, gofastcore.WarnLimitExceeded,

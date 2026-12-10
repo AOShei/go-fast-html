@@ -212,3 +212,34 @@ func TestFrontMatterTOMLEscapes(t *testing.T) {
 		t.Errorf("valid escapes: %q %+v", doc.Metadata.Extra, doc.Warnings)
 	}
 }
+
+// TestFrontMatterNotPrintable: YAML front matter holding characters YAML
+// does not allow is read, its values as the text around them, with one
+// input.repaired on the document that counts them; with the front matter
+// read line by line too, the one warning says both.
+func TestFrontMatterNotPrintable(t *testing.T) {
+	repaired := func(doc *gofastcore.Document) []string {
+		var msgs []string
+		for _, w := range doc.Warnings {
+			if w.Code == gofastcore.WarnInputRepaired {
+				msgs = append(msgs, w.Message)
+			}
+		}
+		return msgs
+	}
+	doc := dataDoc(t, "n.md", "---\na: x\x00y\nb: \x7fz\n---\nBody\n", nil)
+	if md := doc.Metadata; md.Extra["front_matter.a"] != "xy" || md.Extra["front_matter.b"] != "z" {
+		t.Errorf("values %q", md.Extra)
+	}
+	if msgs := repaired(doc); len(msgs) != 1 || !strings.HasPrefix(msgs[0], "the front matter has 2 characters YAML does not allow") {
+		t.Errorf("warnings %q", msgs)
+	}
+	doc = dataDoc(t, "r.mdc", "---\nglobs: **/*.cpp, **/*.h\nnote: a\x01b\n---\nBody\n", nil)
+	if msgs := repaired(doc); len(msgs) != 1 || !strings.HasPrefix(msgs[0], "the front matter is not YAML") ||
+		!strings.Contains(msgs[0], "; the front matter has 1 character YAML does not allow") {
+		t.Errorf("loose warnings %q", msgs)
+	}
+	if doc = dataDoc(t, "ok.md", "---\na: b\tc\n---\nBody\n", nil); len(repaired(doc)) != 0 {
+		t.Errorf("allowed text flagged: %+v", doc.Warnings)
+	}
+}

@@ -414,3 +414,26 @@ func TestDataYAMLFlowPairRows(t *testing.T) {
 		t.Errorf("rows %q; blocks %+v", rows, doc.Parts[0].Blocks)
 	}
 }
+
+// TestDataYAMLNotAllowed: characters YAML does not allow (NUL, the other
+// control characters but tab and line breaks, U+FFFE, U+FFFF) are read
+// as the text around them, each block at its own text, and one
+// input.repaired (info) on the part counts them.
+func TestDataYAMLNotAllowed(t *testing.T) {
+	src := "a: x\x00y\nb: z\x7f\nc: \xef\xbf\xbf\n"
+	doc := dataDoc(t, "n.yaml", src, nil)
+	var texts []string
+	for _, bl := range doc.Parts[0].Blocks {
+		texts = append(texts, src[bl.Loc.Offset:bl.Loc.Offset+bl.Loc.Length])
+	}
+	if want := []string{"a: x\x00y", "b: z\x7f", "c: \xef\xbf\xbf"}; fmt.Sprintf("%q", texts) != fmt.Sprintf("%q", want) {
+		t.Errorf("blocks at %q, want %q", texts, want)
+	}
+	msgs := csvWarnings(doc, gofastcore.WarnInputRepaired)
+	if len(msgs) != 1 || !strings.HasPrefix(msgs[0], "3 characters YAML does not allow are in the file") {
+		t.Errorf("warnings %+v", doc.Parts[0].Warnings)
+	}
+	if doc = dataDoc(t, "ok.yaml", "a: b\tc\r\nd: \"\\u0085\"\n", nil); hasWarning(doc, gofastcore.WarnInputRepaired) || len(csvWarnings(doc, gofastcore.WarnInputRepaired)) > 0 {
+		t.Errorf("allowed text flagged: %+v", doc.Parts[0].Warnings)
+	}
+}
