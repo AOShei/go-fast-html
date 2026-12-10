@@ -15,8 +15,11 @@ type buf struct {
 	// start and end are the block's range in the decoded input; start is
 	// -1 while nothing has been added.
 	start, end int
-	anchor     string
-	href       string // the first link, for a table cell
+	// first is the offset of the block's first text that is not white
+	// space, -1 while there is none.
+	first  int
+	anchor string
+	href   string // the first link, for a table cell
 	// anchors are the anchor spans open, each with its number (serial
 	// counts them): an anchor marks where its element's text begins, so
 	// its span ends with the first block that has some of that text,
@@ -29,12 +32,12 @@ type buf struct {
 	controls *int
 }
 
-func newBuf() *buf { return &buf{start: -1} }
+func newBuf() *buf { return &buf{start: -1, first: -1} }
 
 // reset readies the buffer for the next block, after finish. Inline
 // elements still open stay open in the builder.
 func (b *buf) reset() {
-	b.start, b.end = -1, 0
+	b.start, b.end, b.first = -1, 0, -1
 	b.anchor, b.href = "", ""
 }
 
