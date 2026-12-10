@@ -9,6 +9,7 @@ import (
 	"strconv"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/go-fast-docs/go-fast-core"
 	"github.com/go-fast-docs/go-fast-core/charset"
@@ -49,6 +50,10 @@ type frontMatter struct {
 	// notYAML is why YAML front matter is not YAML, when its values were
 	// read line by line instead.
 	notYAML string
+	// notTOML counts the TOML strings in the metadata that are not TOML
+	// strings (an escape TOML does not have, a quote not escaped): their
+	// text is as written between their quotes.
+	notTOML int
 }
 
 // fmValue is one value of the front matter: its key path and its text
@@ -117,7 +122,7 @@ func findFrontMatter(src []byte) (frontMatter, bool) {
 				fm.values, fm.valuesCut = values, cut
 			} else {
 				fm.lang = "toml"
-				fm.values, fm.valuesCut = tomlFrontMatter(content)
+				fm.values, fm.valuesCut, fm.notTOML = tomlFrontMatter(content)
 			}
 			return fm, true
 		}
@@ -395,8 +400,9 @@ func unquote(v string) string {
 // tomlFrontMatter reads the values of TOML front matter that are simple:
 // key = value lines, under [table] headers, with strings, numbers,
 // booleans, dates and arrays of them on one line. Anything else is in the
-// front matter's block only.
-func tomlFrontMatter(content []byte) (values []fmValue, cut bool) {
+// front matter's block only. notTOML counts the strings of the values
+// read that are not TOML strings (tomlScalar).
+func tomlFrontMatter(content []byte) (values []fmValue, cut bool, notTOML int) {
 	table := ""
 	inArray := false // under an array of tables: not read into the metadata
 	for pos := 0; pos < len(content); {
@@ -426,24 +432,28 @@ func tomlFrontMatter(content []byte) (values []fmValue, cut bool) {
 		if table != "" {
 			key = table + "." + key
 		}
-		items, list, ok := tomlValue(strings.TrimSpace(line[eq+1:]))
+		items, list, ok, bad := tomlValue(strings.TrimSpace(line[eq+1:]))
 		if !ok {
 			continue
 		}
 		if len(values) >= maxFrontMatterKeys {
-			return values, true
+			return values, true, notTOML
 		}
 		values = append(values, fmValue{path: key, items: items, list: list})
+		if len(key) <= maxFrontMatterKey {
+			notTOML += bad // a value with a longer key path is left out
+		}
 	}
-	return values, false
+	return values, false, notTOML
 }
 
 // tomlValue reads a TOML value written on one line: a string, a number, a
-// boolean, a date, or an array of these.
-func tomlValue(v string) (items []string, list, ok bool) {
+// boolean, a date, or an array of these. bad counts its strings that are
+// not TOML strings (tomlScalar).
+func tomlValue(v string) (items []string, list, ok bool, bad int) {
 	if strings.HasPrefix(v, "[") {
 		if !strings.HasSuffix(strings.TrimSpace(stripTOMLComment(v)), "]") {
-			return nil, false, false
+			return nil, false, false, 0
 		}
 		inner := strings.TrimSpace(stripTOMLComment(v))
 		inner = inner[1 : len(inner)-1]
@@ -451,36 +461,108 @@ func tomlValue(v string) (items []string, list, ok bool) {
 			if part = strings.TrimSpace(part); part == "" {
 				continue
 			}
-			s, ok := tomlScalar(part)
+			s, ok, asWritten := tomlScalar(part)
 			if !ok {
-				return nil, false, false
+				return nil, false, false, 0
+			}
+			if asWritten {
+				bad++
 			}
 			items = append(items, s)
 		}
-		return items, true, true
+		return items, true, true, bad
 	}
-	s, ok := tomlScalar(stripTOMLComment(v))
+	s, ok, asWritten := tomlScalar(stripTOMLComment(v))
 	if !ok {
-		return nil, false, false
+		return nil, false, false, 0
 	}
-	return []string{s}, false, true
+	if asWritten {
+		bad = 1
+	}
+	return []string{s}, false, true, bad
 }
 
-func tomlScalar(v string) (string, bool) {
+// tomlScalar reads a TOML value that is not an array. A basic string
+// ("...") that is not a TOML string (tomlBasic) is read as written
+// between its quotes, and asWritten says so.
+func tomlScalar(v string) (s string, ok, asWritten bool) {
 	v = strings.TrimSpace(v)
 	switch {
 	case len(v) >= 2 && v[0] == '"' && v[len(v)-1] == '"' && !strings.HasPrefix(v, `"""`):
-		s, err := strconv.Unquote(v)
-		if err != nil {
-			return v[1 : len(v)-1], true
+		if s, ok := tomlBasic(v[1 : len(v)-1]); ok {
+			return s, true, false
 		}
-		return s, true
+		return v[1 : len(v)-1], true, true
 	case len(v) >= 2 && v[0] == '\'' && v[len(v)-1] == '\'' && !strings.HasPrefix(v, "'''"):
-		return v[1 : len(v)-1], true
+		return v[1 : len(v)-1], true, false
 	case v == "" || strings.ContainsAny(v[:1], `"'{[`):
-		return "", false
+		return "", false, false
 	}
-	return v, true
+	return v, true, false
+}
+
+// tomlBasic reads the text of a TOML basic string, s being what is
+// between its quotes, with the escapes of TOML 1.1: \b \t \n \f \r \e \"
+// \\, and \xHH, \uXXXX and \UXXXXXXXX, each a Unicode scalar value (a
+// character, never a byte). It returns false at any other escape (Go's
+// \a, \v and octal ones among them) and at a quote not escaped.
+func tomlBasic(s string) (string, bool) {
+	if strings.IndexByte(s, '\\') < 0 {
+		return s, strings.IndexByte(s, '"') < 0
+	}
+	b := make([]byte, 0, len(s))
+	for i := 0; i < len(s); {
+		c := s[i]
+		if c == '"' {
+			return "", false
+		}
+		if c != '\\' {
+			b = append(b, c)
+			i++
+			continue
+		}
+		if i+1 == len(s) {
+			return "", false
+		}
+		e, digits := s[i+1], 0
+		i += 2
+		switch e {
+		case 'b':
+			b = append(b, '\b')
+		case 't':
+			b = append(b, '\t')
+		case 'n':
+			b = append(b, '\n')
+		case 'f':
+			b = append(b, '\f')
+		case 'r':
+			b = append(b, '\r')
+		case 'e':
+			b = append(b, 0x1B)
+		case '"', '\\':
+			b = append(b, e)
+		case 'x':
+			digits = 2
+		case 'u':
+			digits = 4
+		case 'U':
+			digits = 8
+		default:
+			return "", false
+		}
+		if digits > 0 {
+			if i+digits > len(s) {
+				return "", false
+			}
+			r, err := strconv.ParseUint(s[i:i+digits], 16, 32)
+			if err != nil || !utf8.ValidRune(rune(r)) {
+				return "", false
+			}
+			b = utf8.AppendRune(b, rune(r))
+			i += digits
+		}
+	}
+	return string(b), true
 }
 
 // stripTOMLComment removes a comment after a value, outside strings.

@@ -175,3 +175,40 @@ func TestFrontMatterNullsTablesLongPaths(t *testing.T) {
 		t.Errorf("long paths: %d extra, %+v", len(md.Extra), doc.Warnings)
 	}
 }
+
+// TestFrontMatterTOMLEscapes: a TOML basic string is read with TOML's
+// escapes, \xHH a character (U+00HH), not a byte; a string with an escape
+// TOML does not have is as written, and input.repaired says so.
+func TestFrontMatterTOMLEscapes(t *testing.T) {
+	src := "+++\n" +
+		`a = "\xbb \u00ab \U0001F600 \"q\"\t\\"` + "\n" +
+		`b = "\a"` + "\n" +
+		`c = ["\xFF", "\q", 'x\y']` + "\n" +
+		`d = "\ud800"` + "\n" +
+		"+++\nBody\n"
+	doc := dataDoc(t, "e.md", src, nil)
+	want := map[string]string{
+		"front_matter.a": "\u00bb \u00ab \U0001F600 \"q\"\t\\",
+		"front_matter.b": `\a`,
+		"front_matter.c": "\u00ff, " + `\q, x\y`,
+		"front_matter.d": `\ud800`,
+	}
+	for k, v := range want {
+		if got := doc.Metadata.Extra[k]; got != v {
+			t.Errorf("%s = %q, want %q", k, got, v)
+		}
+	}
+	var msgs []string
+	for _, w := range doc.Warnings {
+		if w.Code == gofastcore.WarnInputRepaired {
+			msgs = append(msgs, w.Message)
+		}
+	}
+	if len(msgs) != 1 || !strings.Contains(msgs[0], "has 3 strings not valid in TOML") {
+		t.Errorf("warnings %q", msgs)
+	}
+	doc = dataDoc(t, "f.md", "+++\na = \"\\xe9t\\u00e9\"\n+++\nBody\n", nil)
+	if doc.Metadata.Extra["front_matter.a"] != "\u00e9t\u00e9" || hasWarning(doc, gofastcore.WarnInputRepaired) {
+		t.Errorf("valid escapes: %q %+v", doc.Metadata.Extra, doc.Warnings)
+	}
+}
