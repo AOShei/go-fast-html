@@ -485,6 +485,10 @@ func (e *Extractor) extract(ctx context.Context, r io.ReaderAt, size int64, opts
 			doc.Warn(gofastcore.SeverityInfo, gofastcore.WarnInputRepaired,
 				"the front matter is not YAML ("+fm.notYAML+"); its values were read line by line as key: value")
 		}
+		if fm.notTOML > 0 {
+			doc.Warn(gofastcore.SeverityInfo, gofastcore.WarnInputRepaired,
+				"the TOML front matter has "+count(fm.notTOML, "string", "strings")+" not valid in TOML (an escape TOML does not have, or a quote not escaped); each is in the metadata as written between its quotes")
+		}
 		if fm.valuesCut {
 			doc.Warn(gofastcore.SeverityError, gofastcore.WarnLimitExceeded,
 				fmt.Sprintf("the front matter has more than %d values; those past it are in its block only, not in the metadata", maxFrontMatterKeys))
