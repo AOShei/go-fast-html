@@ -269,6 +269,10 @@ func (w *walker) resolve(src string) (ImageRef, bool) {
 	if w.cfg.Image == nil || src == "" {
 		return ImageRef{}, false
 	}
+	src, ok := w.containerRef(src)
+	if !ok {
+		return ImageRef{}, false
+	}
 	return w.cfg.Image(src)
 }
 

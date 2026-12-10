@@ -7,6 +7,7 @@ package blocks
 
 import (
 	"context"
+	"net/url"
 	"strings"
 	"unicode/utf8"
 	"unsafe"
@@ -205,6 +206,12 @@ type walker struct {
 	frame                *dom.Node
 	frameStart, frameEnd int
 	frameDepth           int
+	// opaque: the walk is inside an HTML document in a data: address (or
+	// a srcdoc document in one), which has no base address of its own to
+	// resolve a relative address against; dataBase is its <base href>
+	// when that is an absolute address (containerRef).
+	opaque   bool
+	dataBase *url.URL
 	// longIDs holds the elements whose id was too long to be an anchor,
 	// to count each once.
 	longIDs map[*dom.Node]bool
@@ -549,7 +556,7 @@ func (w *walker) inline(n *dom.Node, style gofastcore.Style) {
 			if len(href) > 1 && href[0] == '#' {
 				id = href[1:]
 			} else if w.cfg.Link != nil && href != "" {
-				target := w.cfg.Link(cleanRef(href))
+				target := w.containerLink(cleanRef(href))
 				if p, frag, ok := strings.Cut(target, "#"); ok && frag != "" {
 					if p == w.cfg.Path {
 						id = frag
@@ -753,7 +760,7 @@ func (w *walker) srcdoc(n *dom.Node, doc string) {
 	// tree shares the page's, which nothing kept may share. Each level of
 	// srcdoc documents nested in each other is then held once, in the
 	// attribute of the level above, not twice.
-	w.frameDoc(n, n.Start, n.End, unsafe.Slice(unsafe.StringData(doc), len(doc)), false, limit, base)
+	w.frameDoc(n, n.Start, n.End, unsafe.Slice(unsafe.StringData(doc), len(doc)), false, false, limit, base)
 }
 
 // frameDoc reads doc, the document element n shows, where n stands: it is
@@ -761,8 +768,11 @@ func (w *walker) srcdoc(n *dom.Node, doc string) {
 // below base, the depth of n in the page, and walked in the page's
 // context. What n declares is added to every node of it. Its blocks are
 // located at bytes start to end of the page, or inside another such
-// document at the page's outermost element that shows one.
-func (w *walker) frameDoc(n *dom.Node, start, end int, doc []byte, xhtml bool, limit, base int) {
+// document at the page's outermost element that shows one. A document
+// from a data: address (data) has no base address but its own <base
+// href>: a srcdoc document takes its parent's, the page's or that of the
+// data: document it is in (containerRef).
+func (w *walker) frameDoc(n *dom.Node, start, end int, doc []byte, xhtml, data bool, limit, base int) {
 	tree, err := dom.Parse(w.ctx, doc, dom.Options{MaxDepth: limit - base, XHTML: xhtml})
 	if err != nil {
 		w.stop = true
@@ -795,11 +805,20 @@ func (w *walker) frameDoc(n *dom.Node, start, end int, doc []byte, xhtml bool, l
 		}
 	}
 	frame, fs, fe, depth := w.frame, w.frameStart, w.frameEnd, w.frameDepth
+	opaque, dataBase := w.opaque, w.dataBase
 	w.frame, w.frameStart, w.frameEnd = outer, start, end
 	w.frameDepth = base
+	if data {
+		w.opaque, w.dataBase = true, docBase(tree.Root)
+	}
+	// A link's address is made anew: the same address may name another
+	// thing in this document (linkRef).
+	w.lastHref, w.lastRef = "", ""
 	w.children(tree.Root)
 	w.softFlush()
 	w.frame, w.frameStart, w.frameEnd, w.frameDepth = frame, fs, fe, depth
+	w.opaque, w.dataBase = opaque, dataBase
+	w.lastHref, w.lastRef = "", ""
 }
 
 func (w *walker) loc(start, end int, anchor string) gofastcore.Location {
@@ -1329,7 +1348,7 @@ func (w *walker) external(ref string, kind Ref) {
 		w.res.Inline[kind]++
 		return
 	}
-	if w.cfg.Internal != nil && w.cfg.Internal(strings.TrimSpace(ref)) {
+	if r, ok := w.containerRef(strings.TrimSpace(ref)); ok && w.cfg.Internal != nil && w.cfg.Internal(r) {
 		return
 	}
 	if hasScheme(ref, "cid") || hasScheme(ref, "mid") {

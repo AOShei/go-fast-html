@@ -1,12 +1,14 @@
 package gofasthtml
 
 import (
+	"bytes"
 	"context"
 	"encoding/base64"
 	"strings"
 	"testing"
 
 	"github.com/go-fast-docs/go-fast-core"
+	"github.com/go-fast-docs/go-fast-core/limittest"
 )
 
 // warningsOf gives the messages of the part's warnings with the code.
@@ -302,5 +304,78 @@ func TestSrcdocAttributeLoc(t *testing.T) {
 				t.Errorf("%q at %+v, want the iframe at %d", b.Text, b.Loc, start)
 			}
 		}
+	}
+}
+
+// TestDataFrameNoBase: a data: document has no base address (a data:
+// address is opaque), so a relative address in it names no part of the
+// MHTML file or member of the EPUB the page is in, though one of that name
+// is there: it is kept as written, unresolved (an image with no data, a
+// link as written), and counted as an address outside the document, as in
+// a page alone. An absolute address, a fragment alone, and an address
+// resolved by the data: document's own absolute <base href> are resolved
+// as on the page. A srcdoc document in a data: one has no base either.
+func TestDataFrameNoBase(t *testing.T) {
+	inner := `<img src='x.png' alt=rel><img src='https://example.org/x.png' alt=abs><iframe srcdoc="<img src=x.png alt=srcdoc>"></iframe>`
+	based := `<base href='https://example.org/'><img src='x.png' alt=based>`
+	page := `<img src="x.png" alt=page><iframe src="data:text/html;base64,` + b64(inner) + `"></iframe>` +
+		`<iframe src="data:text/html;base64,` + b64(based) + `"></iframe>`
+	src := mhtOf(page, "Content-Type: image/png\r\nContent-Location: https://example.org/x.png\r\n\r\nPNG")
+	doc, err := (&Extractor{Format: "mht"}).Extract(context.Background(), strings.NewReader(src), int64(len(src)), &gofastcore.Options{Images: gofastcore.ImagesData})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := doc.Validate(); err != nil {
+		t.Fatal(err)
+	}
+	var got []string
+	for _, b := range doc.Parts[0].Blocks {
+		if b.Kind == gofastcore.KindImage {
+			got = append(got, b.Text+" "+b.Image.ID+" "+b.Image.MIME+" "+string(b.Image.Data))
+		}
+	}
+	want := "page https://example.org/x.png image/png PNG|rel x.png  |abs https://example.org/x.png image/png PNG|srcdoc x.png  |" +
+		"based https://example.org/x.png image/png PNG"
+	if strings.Join(got, "|") != want {
+		t.Errorf("images\n got %q\nwant %q", got, want)
+	}
+	var external []string
+	for _, w := range doc.Warnings {
+		if w.Code == gofastcore.WarnInputExternalReference {
+			external = append(external, w.Message)
+		}
+	}
+	if want := "2 references to files or addresses outside the document (linked pictures); nothing was fetched"; strings.Join(external, "|") != want {
+		t.Errorf("external: %q", external)
+	}
+
+	// In an EPUB: a link is not written with a member it never named.
+	chapter := xhtml("C", `<p><a href="c2.xhtml">page link</a></p><iframe src="data:text/html,`+
+		`<p><a href='c2.xhtml'>rel</a> <a href='#n'>frag</a></p><img src='i.png' alt=img/>"/>`)
+	book := ampEPUB(`<item id="c1" href="c1.xhtml" media-type="application/xhtml+xml"/><item id="c2" href="c2.xhtml" media-type="application/xhtml+xml"/>`+
+		`<item id="i" href="i.png" media-type="image/png"/>`,
+		`<itemref idref="c1"/><itemref idref="c2"/>`,
+		limittest.Member{Name: "OEBPS/c1.xhtml", Data: []byte(chapter)}, limittest.Member{Name: "OEBPS/c2.xhtml", Data: []byte(xhtml("D", "<p>d</p>"))},
+		limittest.Member{Name: "OEBPS/i.png", Data: []byte("PNG")})
+	doc, err = (&Extractor{}).Extract(context.Background(), bytes.NewReader(book), int64(len(book)), &gofastcore.Options{Spans: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := doc.Validate(); err != nil {
+		t.Fatal(err)
+	}
+	got = nil
+	for _, b := range doc.Parts[0].Blocks {
+		for _, sp := range b.Spans {
+			if sp.Href != "" {
+				got = append(got, sp.Href)
+			}
+		}
+		if b.Image != nil {
+			got = append(got, "img "+b.Image.ID)
+		}
+	}
+	if want := "OEBPS/c2.xhtml|c2.xhtml|OEBPS/c1.xhtml#n|img i.png"; strings.Join(got, "|") != want {
+		t.Errorf("EPUB\n got %q\nwant %q", got, want)
 	}
 }

@@ -2,6 +2,7 @@ package blocks
 
 import (
 	"encoding/base64"
+	"net/url"
 	"slices"
 	"strings"
 
@@ -273,7 +274,99 @@ func (w *walker) dataFrame(n *dom.Node, a lexer.Attr, d dataAddr) {
 		return
 	}
 	w.softFlush()
-	w.frameDoc(n, a.ValStart, a.ValEnd, text, d.mime == "application/xhtml+xml", limit, base)
+	w.frameDoc(n, a.ValStart, a.ValEnd, text, d.mime == "application/xhtml+xml", true, limit, base)
+}
+
+// containerRef gives the address the container the page is in is asked
+// for (Config.Image, Internal and Link) for address ref, or false when it
+// must not be asked. Inside an HTML document in a data: address a
+// relative address resolves against nothing (the URL standard: a data:
+// address is opaque, no base for another), so it names no member or part
+// of the container, which may well hold one of that name the document
+// never referred to: it is kept as written, and counted as an address
+// outside the document as a page alone has it counted. With an absolute
+// <base href> in that document it is resolved against that. Elsewhere,
+// and for an absolute address or a fragment alone ("#id", which names a
+// place in the document itself, read here in the page), ref is given as
+// it is.
+func (w *walker) containerRef(ref string) (string, bool) {
+	if !w.opaque || hasAnyScheme(ref) || strings.HasPrefix(strings.TrimLeft(ref, " \t\n\r\f"), "#") {
+		return ref, true
+	}
+	if w.dataBase == nil {
+		return ref, false
+	}
+	u, err := url.Parse(strings.TrimSpace(ref))
+	if err != nil {
+		return ref, false
+	}
+	return w.dataBase.ResolveReference(u).String(), true
+}
+
+// containerLink is a link's address inside the container (Config.Link,
+// which must be set), the address as written when it names nothing in the
+// container (containerRef) or is resolved against a data: document's
+// <base href> to an address outside it.
+func (w *walker) containerLink(ref string) string {
+	r, ok := w.containerRef(ref)
+	if !ok {
+		return ref
+	}
+	if out := w.cfg.Link(r); out != r || r == ref {
+		return out
+	}
+	return ref
+}
+
+// hasAnyScheme reports an address that begins with a scheme (a letter,
+// then letters, digits, "+", "-" or ".", then ":"), after the white space
+// HTML allows before it: an absolute address.
+func hasAnyScheme(s string) bool {
+	s = strings.TrimLeft(s, " \t\n\r\f")
+	for i := 0; i < len(s); i++ {
+		c := s[i]
+		switch {
+		case c >= 'a' && c <= 'z', c >= 'A' && c <= 'Z':
+		case i > 0 && (c >= '0' && c <= '9' || c == '+' || c == '-' || c == '.'):
+		case i > 0 && c == ':':
+			return true
+		default:
+			return false
+		}
+	}
+	return false
+}
+
+// docBase is the address of the first base element with an href in the
+// tree under root, when it is absolute: a data: document's base address.
+// A relative one would resolve against the data: address, which gives
+// none.
+func docBase(root *dom.Node) *url.URL {
+	for c := root.FirstChild; c != nil; {
+		if c.Type == dom.ElementNode && c.NS == dom.HTML && c.Name == "base" {
+			if href, ok := c.Attr("href"); ok {
+				u, err := url.Parse(strings.TrimSpace(href))
+				if err != nil || !u.IsAbs() {
+					return nil
+				}
+				return u
+			}
+		}
+		if c.FirstChild != nil {
+			c = c.FirstChild
+			continue
+		}
+		for c != nil && c.Next == nil {
+			c = c.Parent
+			if c == root {
+				c = nil
+			}
+		}
+		if c != nil {
+			c = c.Next
+		}
+	}
+	return nil
 }
 
 // MaxLabels bounds the labels a Labels lists.
