@@ -165,9 +165,11 @@ func (b *buf) closeAnchors() {
 	b.anchors = kept
 }
 
+// isBlank reports text of nothing but HTML's white space (space, tab, line
+// feed, carriage return, form feed).
 func isBlank(s string) bool {
 	for i := 0; i < len(s); i++ {
-		if c := s[i]; c != ' ' && c != '\n' && c != '\t' {
+		if c := s[i]; c != ' ' && c != '\n' && c != '\t' && c != '\r' && c != '\f' {
 			return false
 		}
 	}
