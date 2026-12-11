@@ -11,7 +11,9 @@ import (
 	"strings"
 
 	"github.com/go-fast-docs/go-fast-core"
+	"github.com/go-fast-docs/go-fast-core/charset"
 	"github.com/go-fast-docs/go-fast-core/clean"
+	"github.com/go-fast-docs/go-fast-html/internal/xmldecl"
 )
 
 // MaxXML bounds the size of container.xml, the package document, the
@@ -130,14 +132,71 @@ func Resolve(base, ref string) (string, bool) {
 	return p, true
 }
 
-func decoder(b []byte) *xml.Decoder {
-	d := xml.NewDecoder(bytes.NewReader(b))
+// XMLRepair says what reading an XML member of the archive repaired, or
+// could not read.
+type XMLRepair struct {
+	Member string
+	// Enc is the encoding the member was read in: its byte order mark's,
+	// else UTF-16 by its first character, else its declaration's, else
+	// UTF-8.
+	Enc charset.Encoding
+	// Invalid counts the byte sequences not valid in Enc, Disallowed the
+	// characters XML does not allow (controls), each read as U+FFFD.
+	Invalid, Disallowed int
+	// Unsupported is the label of an encoding the member declares that is
+	// not decoded; it was read as UTF-8.
+	Unsupported string
+	// Damaged is the error that ended the reading of the member before
+	// its end, nil when it was read to its end; what came before is used.
+	Damaged error
+}
+
+// Repaired reports whether the member was read with a repair.
+func (r *XMLRepair) Repaired() bool {
+	return r.Invalid > 0 || r.Disallowed > 0 || r.Unsupported != ""
+}
+
+// xmlReader reads an XML member, decoded to UTF-8, with encoding/xml, and
+// records what was repaired and whether it was read to its end.
+type xmlReader struct {
+	*xml.Decoder
+	rep XMLRepair
+}
+
+// decoder decodes the XML member b, named name, to UTF-8 (xmldecl), with
+// what is not valid in its encoding or in XML read as U+FFFD, so that
+// encoding/xml, which stops at either, reads it to its end.
+func decoder(name string, b []byte) *xmlReader {
+	t := xmldecl.Decode(b, true)
+	d := xml.NewDecoder(bytes.NewReader(t.B))
 	d.Strict = false
 	d.Entity = xml.HTMLEntity
 	d.CharsetReader = func(label string, r io.Reader) (io.Reader, error) {
-		return r, nil // read as it is; the bytes are nearly always UTF-8
+		return r, nil // decoded to UTF-8 already
 	}
-	return d
+	return &xmlReader{Decoder: d, rep: XMLRepair{Member: name, Enc: t.Enc, Invalid: t.Invalid, Disallowed: t.Disallowed, Unsupported: t.Unsupported}}
+}
+
+// done records the error that ended the reading: one but io.EOF means the
+// member was not read to its end.
+func (x *xmlReader) done(err error) {
+	if err != nil && err != io.EOF {
+		x.rep.Damaged = err
+	}
+}
+
+// repair is what reading the member repaired or could not read, and
+// whether there is anything to say.
+func (x *xmlReader) repair() (XMLRepair, bool) {
+	return x.rep, x.rep.Repaired() || x.rep.Damaged != nil
+}
+
+// record keeps what reading the member repaired or could not read in
+// a.XMLRepairs.
+func (a *Archive) record(x *xmlReader) {
+	if r, ok := x.repair(); ok {
+		a.XMLRepairs = append(a.XMLRepairs, r)
+	}
 }
 
 func attr(se xml.StartElement, local string) string {
@@ -159,10 +218,11 @@ func (a *Archive) ReadPackage(budget *gofastcore.DecodeBudget) (*Package, error)
 		return nil, ErrNoPackage
 	}
 	opf := ""
-	d := decoder(c)
+	d := decoder("META-INF/container.xml", c)
 	for {
 		tok, err := d.Token()
 		if err != nil {
+			d.done(err)
 			break
 		}
 		if se, ok := tok.(xml.StartElement); ok && se.Name.Local == "rootfile" {
@@ -173,6 +233,7 @@ func (a *Archive) ReadPackage(budget *gofastcore.DecodeBudget) (*Package, error)
 			}
 		}
 	}
+	a.record(d)
 	if opf == "" {
 		return nil, ErrNoPackage
 	}
@@ -183,14 +244,18 @@ func (a *Archive) ReadPackage(budget *gofastcore.DecodeBudget) (*Package, error)
 	if err != nil {
 		return nil, ErrNoPackage
 	}
-	return parsePackage(opf, b), nil
+	p, x := parsePackage(opf, b)
+	a.record(x)
+	return p, nil
 }
 
 const dcNS = "http://purl.org/dc/elements/1.1/"
 
-func parsePackage(opfPath string, b []byte) *Package {
+// parsePackage reads the package document b at opfPath; the reader says
+// what was repaired, and whether it was read to its end.
+func parsePackage(opfPath string, b []byte) (*Package, *xmlReader) {
 	p := &Package{Path: opfPath, Meta: map[string]string{}, ByID: map[string]*Item{}, ByPath: map[string]*Item{}}
-	d := decoder(b)
+	d := decoder(opfPath, b)
 	var stack []string
 	var text []byte
 	textCut := false
@@ -199,6 +264,7 @@ func parsePackage(opfPath string, b []byte) *Package {
 	for {
 		tok, err := d.Token()
 		if err != nil {
+			d.done(err)
 			break
 		}
 		switch t := tok.(type) {
@@ -274,7 +340,7 @@ func parsePackage(opfPath string, b []byte) *Package {
 			p.ByPath[it.Path] = it
 		}
 	}
-	return p
+	return p, d
 }
 
 // Obfuscation algorithms: font mangling, which is not encryption of
@@ -303,7 +369,10 @@ func (a *Archive) Encryption(budget *gofastcore.DecodeBudget) (map[string]string
 		return nil, fmt.Errorf("%s cannot be read: %w", name, err)
 	}
 	out := map[string]string{}
-	d := decoder(b)
+	d := decoder(name, b)
+	if r, ok := d.repair(); ok {
+		a.XMLRepairs = append(a.XMLRepairs, r)
+	}
 	alg := ""
 	for {
 		tok, err := d.Token()

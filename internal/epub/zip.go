@@ -50,6 +50,10 @@ type Archive struct {
 	// Duplicates lists names that occur more than once; the first is
 	// used.
 	Duplicates []string
+	// XMLRepairs lists what reading container.xml, the package document
+	// and encryption.xml repaired or could not read, for each one that
+	// needed it.
+	XMLRepairs []XMLRepair
 }
 
 // Open reads the archive src with go-fast-core's ziprecover: its
