@@ -687,10 +687,11 @@ func zeroBytes(v uint64) uint64 {
 	return ^((v&low7 + low7) | v) & (0x80 * ones)
 }
 
-// isBlankString is isBlank for a string: only spaces, tabs and line feeds.
+// isBlankString is isBlank for a string: only HTML's white space (space,
+// tab, line feed, carriage return, form feed).
 func isBlankString(s string) bool {
 	for i := 0; i < len(s); i++ {
-		if c := s[i]; c != ' ' && c != '\n' && c != '\t' {
+		if c := s[i]; c != ' ' && c != '\n' && c != '\t' && c != '\r' && c != '\f' {
 			return false
 		}
 	}
