@@ -211,7 +211,7 @@ func (a *mhtmlArchive) data(p *mpart) ([]byte, bool) {
 				a.repaired("base64 with characters outside its alphabet; they were skipped")
 			}
 		} else {
-			out = rfc822.QuotedPrintable(p.body)
+			out = quotedPrintable(p.body)
 		}
 		if !a.decode.Take(int64(len(out))) {
 			p.overBudget = true
@@ -750,4 +750,55 @@ func (a *mhtmlArchive) addPart(doc *gofastcore.Document, c *gofastcore.Document,
 		}
 	}
 	doc.Children = append(doc.Children, c)
+}
+
+// quotedPrintable decodes the quoted-printable encoding (RFC 2045, 6.7)
+// as go-fast-core's rfc822.QuotedPrintable does, leniently, but keeps
+// each line break as the input writes it (CRLF, or LF), as a decoder of
+// the standard gives the text (Go's mime/quotedprintable): Loc offsets
+// into the page are offsets into what such a decoder gives. "=XX" is a
+// byte; "=" at the end of a line joins it to the next; white space at the
+// end of a line is removed; an "=" followed by anything else is kept as
+// it is.
+func quotedPrintable(in []byte) []byte {
+	out := make([]byte, 0, len(in))
+	for len(in) > 0 {
+		line, eol := in, []byte(nil)
+		if i := bytes.IndexByte(in, '\n'); i >= 0 {
+			line, in = in[:i+1], in[i+1:]
+			eol = []byte("\n")
+			if bytes.HasSuffix(line, []byte("\r\n")) {
+				eol = []byte("\r\n")
+			}
+		} else {
+			in = nil
+		}
+		line = bytes.TrimRight(line, " \t\r\n")
+		if bytes.HasSuffix(line, []byte("=")) {
+			line, eol = line[:len(line)-1], nil // a soft line break
+		}
+		for i := 0; i < len(line); i++ {
+			if c := line[i]; c == '=' && i+2 < len(line) && unhex(line[i+1]) >= 0 && unhex(line[i+2]) >= 0 {
+				out = append(out, byte(unhex(line[i+1])<<4|unhex(line[i+2])))
+				i += 2
+			} else {
+				out = append(out, c)
+			}
+		}
+		out = append(out, eol...)
+	}
+	return out
+}
+
+// unhex is the value of a hexadecimal digit, -1 for another byte.
+func unhex(c byte) int {
+	switch {
+	case c >= '0' && c <= '9':
+		return int(c - '0')
+	case c >= 'A' && c <= 'F':
+		return int(c-'A') + 10
+	case c >= 'a' && c <= 'f':
+		return int(c-'a') + 10
+	}
+	return -1
 }

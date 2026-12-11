@@ -77,6 +77,7 @@ func startATX(p *parser, c *block) int {
 	h := p.addChild(kHeading, p.nextNonspace)
 	h.level = n
 	s := strings.Trim(rest[n:], " \t")
+	from := p.lineStart + len(p.line) - len(rest) + n + len(rest[n:]) - len(strings.TrimLeft(rest[n:], " \t"))
 	j := len(s)
 	for j > 0 && s[j-1] == '#' {
 		j--
@@ -87,6 +88,7 @@ func startATX(p *parser, c *block) int {
 		s = strings.TrimRight(s[:j], " \t")
 	}
 	h.content = s
+	h.lineAt = [][2]int{{from, from + len(s)}}
 	p.offset = len(p.line)
 	return 2
 }
@@ -221,11 +223,17 @@ func startSetext(p *parser, c *block) int {
 		return 0
 	}
 	p.closeUnmatched()
-	c.content = p.takeRefdefs(c.cb.String())
+	c.content = p.takeRefdefs(c.cb.String(), newSrcMap(c.cb.String(), c.lineAt, 0))
 	c.cb.Reset()
 	c.cb.WriteString(c.content)
 	if strings.Trim(c.content, " \t\n") == "" {
 		return 0
+	}
+	// The lines left after the definitions taken from the front.
+	if n := strings.Count(strings.TrimRight(c.content, "\n"), "\n") + 1; len(c.lineAt) >= n {
+		c.lineAt = c.lineAt[len(c.lineAt)-n:]
+	} else {
+		c.lineAt = nil
 	}
 	c.kind = kHeading
 	c.level = 1
@@ -435,6 +443,52 @@ func cells(line string) []string {
 		}
 	}
 	return append(out, strings.Trim(cur.String(), " \t"))
+}
+
+// cellsAt splits a table row as cells does, and says where each cell is
+// in the line: the offset of its first byte, and the offsets in the cell
+// of the pipes whose escaping backslash was dropped.
+func cellsAt(line string) (out []string, starts []int, drops [][]int) {
+	s := strings.TrimLeft(line, " \t")
+	base := len(line) - len(s)
+	s = strings.TrimRight(s, " \t")
+	if strings.HasPrefix(s, "|") {
+		s, base = s[1:], base+1
+	}
+	if strings.HasSuffix(s, "|") && !strings.HasSuffix(s, "\\|") {
+		s = s[:len(s)-1]
+	}
+	var cur strings.Builder
+	var dropped []int
+	from := 0 // where the cell begins in s
+	end := func(i int) {
+		c := cur.String()
+		lead := len(c) - len(strings.TrimLeft(c, " \t"))
+		var d []int
+		for _, x := range dropped {
+			d = append(d, x-lead)
+		}
+		out = append(out, strings.Trim(c, " \t"))
+		starts = append(starts, base+from+lead)
+		drops = append(drops, d)
+		cur.Reset()
+		dropped = nil
+		from = i + 1
+	}
+	for i := 0; i < len(s); i++ {
+		switch {
+		case s[i] == '\\' && i+1 < len(s) && s[i+1] == '|':
+			dropped = append(dropped, cur.Len())
+			cur.WriteByte('|')
+			i++
+		case s[i] == '|':
+			end(i)
+		default:
+			cur.WriteByte(s[i])
+		}
+	}
+	end(len(s))
+	return out, starts, drops
 }
 
 func isLetter(c byte) bool { return c|0x20 >= 'a' && c|0x20 <= 'z' }

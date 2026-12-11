@@ -14,6 +14,7 @@ package md
 
 import (
 	"context"
+	"sort"
 	"strings"
 )
 
@@ -72,15 +73,24 @@ type block struct {
 	info               string
 	htmlType           int
 	rows               [][]string // of a table: the header row first
-	// lineAt is where each line's text is in the source, of a paragraph
-	// while it is open and of a table after: [start, end) (a row's place).
+	// lineAt is where each line's text is in the source, of a paragraph,
+	// a heading and a table: [start, end) (a row's place). Of a paragraph
+	// and a heading it maps the inline content to the source (srcMap).
 	lineAt [][2]int
-	task   uint8  // of a task-list item's paragraph: 1 open, 2 done
-	label  string // of a footnote definition, normalized
+	// cut counts the bytes a task-list marker took from the front of a
+	// paragraph's content, which its first line of lineAt still has.
+	cut   int
+	task  uint8  // of a task-list item's paragraph: 1 open, 2 done
+	label string // of a footnote definition, normalized
 }
 
-// Ref is a link reference definition.
-type Ref struct{ Dest, Title string }
+// Ref is a link reference definition. TitleAt is where its title is in
+// the source, between its delimiters; [-1, -1] when it has none or that
+// is not known.
+type Ref struct {
+	Dest, Title string
+	TitleAt     [2]int
+}
 
 // Doc is a parsed Markdown document.
 type Doc struct {
@@ -96,6 +106,8 @@ type Doc struct {
 	GFM bool
 	// replaced counts the character references the parse read as U+FFFD.
 	replaced int
+	// src is the Markdown, where the renderer finds a table row's cells.
+	src string
 }
 
 type parser struct {
@@ -144,7 +156,7 @@ func Parse(ctx context.Context, src string) (*Doc, error) {
 	for p.tip != nil {
 		p.finalize(p.tip)
 	}
-	return &Doc{root: p.doc, refs: p.refs, GFM: true, replaced: p.replaced, notes: p.notes}, nil
+	return &Doc{root: p.doc, refs: p.refs, GFM: true, replaced: p.replaced, notes: p.notes, src: src}, nil
 }
 
 func (p *parser) peek(i int) int {
@@ -457,7 +469,7 @@ func (p *parser) finalize(b *block) {
 	}
 	switch b.kind {
 	case kPara:
-		b.content = p.takeRefdefs(b.content)
+		b.content = p.takeRefdefs(b.content, newSrcMap(b.content, b.lineAt, 0))
 		if strings.Trim(b.content, " \t\n") == "" {
 			// Only definitions: nothing is rendered, but the block stays
 			// so that a blank line before it still makes a list loose.
@@ -471,9 +483,6 @@ func (p *parser) finalize(b *block) {
 				b.lineAt = nil
 			}
 			p.table(b)
-		}
-		if b.kind != kTable {
-			b.lineAt = nil
 		}
 	case kCode:
 		if b.fenced {
@@ -509,19 +518,24 @@ func (p *parser) finalize(b *block) {
 }
 
 // takeRefdefs removes the link reference definitions at the start of a
-// paragraph's content and records them.
-func (p *parser) takeRefdefs(s string) string {
+// paragraph's content and records them; m maps the content to the
+// source, nil when that is not known.
+func (p *parser) takeRefdefs(s string, m *srcMap) string {
+	at := 0 // where s is in the content
 	for len(s) > 0 && s[0] == '[' {
-		n := p.refdef(s)
+		n := p.refdef(s, m, at)
 		if n == 0 {
 			break
 		}
 		s = s[n:]
+		at += n
 	}
 	return s
 }
 
-func (p *parser) refdef(s string) int {
+// refdef reads a link reference definition at the start of s, which is
+// at offset at in content m maps.
+func (p *parser) refdef(s string, m *srcMap, at int) int {
 	n := linkLabel(s, 0)
 	if n <= 2 || n >= len(s) || s[n] != ':' {
 		return 0
@@ -536,9 +550,13 @@ func (p *parser) refdef(s string) int {
 	i = j
 	before := i
 	title, titled := "", false
+	titleAt := [2]int{-1, -1}
 	if k := spnl(s, i); k != i {
-		if t, m, ok := linkTitle(s, k); ok {
-			title, titled, i, to = t, true, m, m
+		if t, e, ok := linkTitle(s, k); ok {
+			title, titled, i, to = t, true, e, e
+			if m != nil {
+				titleAt = [2]int{m.at(at + k + 1), m.at(at + e - 1)}
+			}
 		}
 	}
 	e := skipSpaceTab(s, i)
@@ -546,7 +564,7 @@ func (p *parser) refdef(s string) int {
 		if !titled {
 			return 0
 		}
-		title, i, to = "", before, before
+		title, i, to, titleAt = "", before, before, [2]int{-1, -1}
 		e = skipSpaceTab(s, i)
 		if e < len(s) && s[e] != '\n' {
 			return 0
@@ -560,7 +578,7 @@ func (p *parser) refdef(s string) int {
 		return 0
 	}
 	if _, dup := p.refs[key]; !dup {
-		p.refs[key] = Ref{dest, title}
+		p.refs[key] = Ref{dest, title, titleAt}
 		p.replaced += replacedIn(s[from:to])
 	}
 	return e
@@ -590,4 +608,63 @@ func normLabel(s string) string {
 	// matters in practice, sharp s to "ss", is done by hand.
 	l := strings.ReplaceAll(strings.ToLower(strings.Join(strings.Fields(s), " ")), "ß", "ss")
 	return strings.ToUpper(l)
+}
+
+// srcMap maps offsets in a block's content, its lines joined by line
+// ends, to the source, by where each line's text is there (lineAt). A
+// line may begin with spaces that are not in the source, which stand for
+// the rest of a tab the block's indentation took part of; they map to the
+// start of the line's text.
+type srcMap struct {
+	starts, ends []int    // of each line in the content, without its line end
+	pads         []int    // the spaces at its start that the source does not have
+	lineAt       [][2]int // of each line in the source
+}
+
+// newSrcMap maps content, whose first line had cut bytes taken from its
+// front (a task-list marker), with the lines lineAt; nil when they do
+// not match.
+func newSrcMap(content string, lineAt [][2]int, cut int) *srcMap {
+	if len(lineAt) == 0 {
+		return nil
+	}
+	m := &srcMap{lineAt: lineAt}
+	start := -cut
+	rest := strings.TrimSuffix(content, "\n")
+	for i := range lineAt {
+		n := strings.IndexByte(rest, '\n')
+		last := n < 0
+		if last {
+			n = len(rest)
+		}
+		if last != (i == len(lineAt)-1) {
+			return nil
+		}
+		w := n
+		if i == 0 {
+			w += cut
+		}
+		pad := w - (lineAt[i][1] - lineAt[i][0])
+		if pad < 0 {
+			return nil
+		}
+		m.starts = append(m.starts, start)
+		m.ends = append(m.ends, start+w)
+		m.pads = append(m.pads, pad)
+		start += w + 1
+		if !last {
+			rest = rest[n+1:]
+		}
+	}
+	return m
+}
+
+// at returns the offset in the source of offset c in the content; a line
+// end, the end of its line.
+func (m *srcMap) at(c int) int {
+	i := max(sort.SearchInts(m.starts, c+1)-1, 0)
+	if c >= m.ends[i] {
+		return m.lineAt[i][1]
+	}
+	return m.lineAt[i][0] + max(c-m.starts[i]-m.pads[i], 0)
 }
