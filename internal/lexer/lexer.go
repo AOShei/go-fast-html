@@ -265,6 +265,17 @@ func (l *Lexer) comment(start, body int) Token {
 				break
 			}
 		}
+		if after == len(s) {
+			// Unclosed at the end of the input: the dashes (and "!")
+			// that began a "--!>" or "-->" are not part of the comment,
+			// as the tokenizer's comment end states leave them out.
+			for _, cut := range []string{"--!", "--", "-"} {
+				if end-body >= len(cut) && l.str[end-len(cut):end] == cut {
+					end -= len(cut)
+					break
+				}
+			}
+		}
 		t.Data = l.str[body:end]
 		l.pos = after
 	}

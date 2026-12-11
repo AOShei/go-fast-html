@@ -67,6 +67,12 @@ func TestTokens(t *testing.T) {
 		{"<!--a--!>b", `C"a" T"b"`},
 		{"<!--a-- b-->", `C"a-- b"`},
 		{"<!--open", `C"open"`},
+		// Unclosed at the end: the dashes that began an end are left
+		// out (html5lib tests2.dat:60).
+		{"<!--x--", `C"x"`},
+		{"<!--x-", `C"x"`},
+		{"<!--x--!", `C"x"`},
+		{"<!--x---", `C"x-"`},
 		{"<?php x ?>y", `C"?php x ?" T"y"`},
 		{"</ x>y", `C" x" T"y"`},
 		{"<!DOCTYPE html><p>", `D <p>`},
