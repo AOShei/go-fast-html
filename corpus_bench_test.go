@@ -5,7 +5,6 @@ import (
 	"bytes"
 	"context"
 	"crypto/sha256"
-	"encoding/json"
 	"fmt"
 	"os"
 	"testing"
@@ -88,7 +87,15 @@ func TestCorpusIdentity(t *testing.T) {
 			if err != nil {
 				fmt.Fprint(h, "error: ", err)
 			} else {
-				json.NewEncoder(h).Encode(doc)
+				// The bytes a json.Encoder with its default settings, built
+				// by Go 1.27, wrote up to go-fast-core v0.6.5, whatever the
+				// order of the model's fields, so that a list written then
+				// compares.
+				js, err := doc.AppendJSON(nil, &gofastcore.JSONOptions{EscapeHTML: true})
+				if err != nil {
+					t.Fatal(err)
+				}
+				h.Write(append(js, '\n'))
 				h.Write([]byte(doc.Text()))
 			}
 			fmt.Fprintf(w, "%s %v %x\n", path, spans, h.Sum(nil))
