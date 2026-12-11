@@ -72,7 +72,9 @@ func parseDat(file, src string) []datTest {
 		}
 		if strings.HasPrefix(l, "#") && known[l[1:]] && section != "" {
 			section = l[1:]
-			cur[section] = cur[section]
+			if _, ok := cur[section]; !ok {
+				cur[section] = nil // present, though it may stay empty
+			}
 			continue
 		}
 		cur[section] = append(cur[section], l)
