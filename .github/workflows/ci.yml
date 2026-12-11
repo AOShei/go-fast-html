@@ -94,6 +94,27 @@ jobs:
           extra=$(go list -deps -test -f '{{if not .Standard}}{{.ImportPath}}{{end}}' $pkgs | grep -vE '^github.com/go-fast-docs/go-fast-core(/|$)' | grep -vE '^github.com/go-fast-docs/go-fast-html([/_. ]|$)' || true)
           if [ -n "$extra" ]; then echo "unexpected packages:"; echo "$extra"; exit 1; fi
 
+  # The conformance tests against the specs' own examples: the CommonMark
+  # and GFM specs and the html5lib tree-construction tests. The data is
+  # not in this repository; testdata/fetch-spec-data.sh fetches it at the
+  # commits testdata/spec-data.tsv names and checks each file's hash.
+  spec:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version: stable
+      - name: Fetch the spec data
+        run: testdata/fetch-spec-data.sh "$RUNNER_TEMP/spec-data"
+      - name: Spec tests
+        env:
+          GOFASTHTML_SPECDATA: ${{ runner.temp }}/spec-data
+          GOFASTHTML_SPECDATA_REQUIRED: '1'
+        run: |
+          go test -count=1 -v -run '^(TestCommonMarkSpec|TestGFMSpec)$' .
+          go test -count=1 -v -run '^TestHTML5Lib$' ./internal/dom
+
   # Phrasing these projects do not use: the patterns of
   # .github/banned-phrases.txt, in every tracked file.
   wording:
@@ -112,7 +133,7 @@ jobs:
   # change; this name does not.
   ci-ok:
     if: always()
-    needs: [test, dependencies, wording]
+    needs: [test, dependencies, wording, spec]
     runs-on: ubuntu-latest
     permissions:
       actions: read

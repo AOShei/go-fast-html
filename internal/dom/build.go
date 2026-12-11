@@ -162,6 +162,11 @@ func (b *builder) token(t *lexer.Token) {
 			b.foreignStart(t)
 			return
 		}
+		if n := b.top().node; n.NS == MathML && n.Name != "annotation-xml" && (t.Name == "mglyph" || t.Name == "malignmark") {
+			// In a MathML text element, these two stay MathML.
+			b.insert(t, MathML, t.SelfClosing)
+			return
+		}
 		b.startTag(t)
 	case lexer.EndTag:
 		// End tags take the rules for foreign content whenever the
@@ -193,16 +198,28 @@ func (b *builder) text(t *lexer.Token) {
 	if data == "" {
 		return
 	}
-	space := allSpace(data)
 	top := b.top()
+	space := allSpace(data)
 	if !space && top.node.NS == HTML && top.node.Name == "head" {
 		b.closeHead()
 		top = b.top()
 	}
 	parent, ref, st := top.box, (*Node)(nil), &top.st
-	if !space && isTableContext(top.node) {
-		parent, ref, st = b.fosterPlace()
-	} else if !space {
+	switch {
+	case space:
+		// White space goes where the current node is: in a table it
+		// stays in the table, and it reopens no formatting element.
+	case isTableContext(top.node):
+		// Other text goes in front of the table (foster parenting),
+		// inside the formatting elements a block closed, reopened
+		// there, as the standard's "in body" rules do.
+		b.reconstruct()
+		top = b.top()
+		parent, st = top.box, &top.st
+		if isTableContext(top.node) {
+			parent, ref, st = b.fosterPlace()
+		}
+	default:
 		b.reconstruct()
 		top = b.top()
 		parent, st = top.box, &top.st
@@ -245,7 +262,7 @@ func (b *builder) fosterPlace() (*Node, *Node, *state) {
 func (b *builder) insert(t *lexer.Token, ns NS, void bool) *Node {
 	top := b.top()
 	parent, ref, pst := top.box, (*Node)(nil), &top.st
-	if isTableContext(top.node) && ns == HTML && !tableContent(t) {
+	if isTableContext(top.node) && (ns != HTML || !tableContent(t)) {
 		parent, ref, pst = b.fosterPlace()
 	}
 	return b.insertAt(t, ns, void, parent, ref, pst, true)
@@ -303,6 +320,16 @@ func (b *builder) style(attrs []lexer.Attr) *css.Style {
 		return &st
 	}
 	return nil
+}
+
+// generateImplied closes the elements the standard's "generate implied
+// end tags" closes (dd, dt, li, optgroup, option, p, rb, rp, rt, rtc)
+// while one is the current node, but for except.
+func (b *builder) generateImplied(except string) {
+	for b.currentIs("dd", "dt", "li", "optgroup", "option", "p", "rb", "rp", "rt", "rtc") &&
+		(except == "" || !b.currentIs(except)) {
+		b.popTo(len(b.stack) - 1)
+	}
 }
 
 // popTo pops the open elements from index i up.
@@ -377,12 +404,12 @@ func scopesOf(n *Node) scope {
 	case MathML:
 		switch n.Name {
 		case "mi", "mo", "mn", "ms", "mtext", "annotation-xml":
-			return defaultScope | listItemScope | buttonScope | tableScope | foreignBoundary
+			return defaultScope | listItemScope | buttonScope | foreignBoundary
 		}
 	case SVG:
 		switch n.Name {
 		case "foreignobject", "desc", "title":
-			return defaultScope | listItemScope | buttonScope | tableScope | foreignBoundary
+			return defaultScope | listItemScope | buttonScope | foreignBoundary
 		}
 	}
 	return 0
@@ -561,6 +588,18 @@ func (b *builder) startTagHTML(t *lexer.Token) {
 			b.popTo(len(b.stack) - 1)
 		}
 		b.insert(t, HTML, false)
+	case name == "rb" || name == "rtc" || name == "rp" || name == "rt":
+		// Ruby: an annotation closes the base or annotation before it,
+		// as the standard's implied end tags do (rt and rp leave an
+		// open rtc, which holds them).
+		if b.find("ruby", defaultScope) >= 0 {
+			except := ""
+			if name == "rp" || name == "rt" {
+				except = "rtc"
+			}
+			b.generateImplied(except)
+		}
+		b.insert(t, HTML, false)
 	case name == "svg" || name == "math":
 		b.reconstruct()
 		ns := SVG
@@ -571,7 +610,8 @@ func (b *builder) startTagHTML(t *lexer.Token) {
 	case tableParts[name]:
 		b.tablePart(t)
 	case void[name]:
-		if name != "meta" && name != "link" && name != "base" {
+		// The elements of the head reopen no formatting element.
+		if name != "meta" && name != "link" && name != "base" && name != "basefont" && name != "bgsound" {
 			b.reconstruct()
 		}
 		b.insert(t, HTML, true)
@@ -874,6 +914,15 @@ func (b *builder) foreignStart(t *lexer.Token) {
 }
 
 func (b *builder) foreignEnd(t *lexer.Token) {
+	if t.Name == "br" || t.Name == "p" {
+		// These two end the foreign content they stand in, as the
+		// standard reads them, and are read as HTML.
+		for len(b.stack) > 1 && b.top().node.NS != HTML && !isBoundary(b.top().node, foreignBoundary) {
+			b.popTo(len(b.stack) - 1)
+		}
+		b.endTag(t)
+		return
+	}
 	for i := len(b.stack) - 1; i > 0 && i >= len(b.stack)-walkLimit; i-- {
 		n := b.stack[i].node
 		if n.NS == HTML {
@@ -907,7 +956,7 @@ func tableContent(t *lexer.Token) bool {
 		return true
 	case "input":
 		v, _ := t.Attr("type")
-		return strings.EqualFold(strings.TrimSpace(v), "hidden")
+		return strings.EqualFold(v, "hidden")
 	}
 	return false
 }

@@ -115,7 +115,127 @@ func inlines(s string, refs map[string]Ref, gfm bool, notes map[string]bool, rep
 		p.step()
 	}
 	p.emphasis(nil)
+	if gfm {
+		emailLinks(p.root)
+	}
 	return p.root
+}
+
+// emailLinks makes GFM extended email autolinks of the addresses in the
+// text of n's subtree, outside links, images and code: the text nodes
+// side by side are read as one, since a delimiter that opened no
+// emphasis (an _ in an address) is a text node of its own.
+func emailLinks(n *inode) {
+	for c := n.first; c != nil; {
+		switch c.kind {
+		case iLink, iImage, iCode, iHTML:
+			c = c.next
+			continue
+		case iText:
+		default:
+			emailLinks(c)
+			c = c.next
+			continue
+		}
+		var sb strings.Builder
+		last := c
+		for x := c; x != nil && x.kind == iText; x = x.next {
+			sb.WriteString(x.text)
+			last = x
+		}
+		next := last.next
+		text := sb.String()
+		if strings.IndexByte(text, '@') < 0 {
+			c = next
+			continue
+		}
+		var out []*inode
+		from := 0
+		for i := 0; i < len(text); {
+			at := strings.IndexByte(text[i:], '@')
+			if at < 0 {
+				break
+			}
+			at += i
+			start, end := emailAt(text, at)
+			if end < 0 || start < from {
+				i = at + 1
+				continue
+			}
+			if start > from {
+				out = append(out, &inode{kind: iText, text: text[from:start]})
+			}
+			l := &inode{kind: iLink, dest: "mailto:" + text[start:end]}
+			l.append(&inode{kind: iText, text: text[start:end]})
+			out = append(out, l)
+			from, i = end, end
+		}
+		if len(out) == 0 {
+			c = next
+			continue
+		}
+		if from < len(text) {
+			out = append(out, &inode{kind: iText, text: text[from:]})
+		}
+		// Put out in the place of the text nodes c to last.
+		prev := c.prev
+		for x := c; x != next; {
+			y := x.next
+			x.unlink()
+			x = y
+		}
+		for _, o := range out {
+			switch {
+			case prev != nil:
+				prev.insertAfter(o)
+			case n.first == nil:
+				n.append(o)
+			default:
+				o.parent, o.next = n, n.first
+				n.first.prev = o
+				n.first = o
+			}
+			prev = o
+		}
+		c = next
+	}
+}
+
+// emailAt returns the extended email autolink around the @ at at, as
+// GFM has it: one or more letters, digits, ".", "-", "_" or "+"; the @;
+// then letters, digits, "-" and "_" in parts separated by periods, at
+// least two, the last character not "-" or "_" (a final period is not
+// part of it). end is -1 when there is none.
+func emailAt(s string, at int) (start, end int) {
+	start = at
+	for start > 0 {
+		c := s[start-1]
+		if !isAlnum(c) && c != '.' && c != '-' && c != '_' && c != '+' {
+			break
+		}
+		start--
+	}
+	if start == at {
+		return 0, -1
+	}
+	end = at + 1
+	dots := 0
+	for end < len(s) {
+		c := s[end]
+		if c == '.' && end+1 < len(s) && (isAlnum(s[end+1]) || s[end+1] == '-' || s[end+1] == '_') {
+			dots++
+			end++
+			continue
+		}
+		if !isAlnum(c) && c != '-' && c != '_' {
+			break
+		}
+		end++
+	}
+	if end == at+1 || dots == 0 || s[end-1] == '-' || s[end-1] == '_' {
+		return 0, -1
+	}
+	return start, end
 }
 
 func (p *inliner) text(t string) *inode {
@@ -168,24 +288,20 @@ func (p *inliner) step() {
 			p.pos++
 		}
 	case '[':
-		if p.gfm && len(p.notes) > 0 && p.pos+1 < len(s) && s[p.pos+1] == '^' {
-			// A footnote reference, [^label], to a definition.
-			j := p.pos + 2
-			for j < len(s) && j-p.pos < 1000 && s[j] != ']' && s[j] != '[' && s[j] != ' ' && s[j] != '\t' && s[j] != '\n' {
-				j++
-			}
-			if j < len(s) && s[j] == ']' && j > p.pos+2 {
-				if label := normLabel(s[p.pos+2 : j]); p.notes[label] {
-					p.root.append(&inode{kind: iNoteRef, text: label})
-					p.pos = j + 1
-					return
-				}
-			}
+		if label, end := p.noteRef(p.pos); end > 0 {
+			p.root.append(&inode{kind: iNoteRef, text: label})
+			p.pos = end
+			return
 		}
 		p.pos++
 		p.pushBracket(p.text("["), false)
 	case '!':
-		if p.pos+1 < len(s) && s[p.pos+1] == '[' {
+		if _, end := p.noteRef(p.pos + 1); end > 0 {
+			// "!" before a footnote reference is text, as GFM reads it:
+			// a footnote reference is not an image.
+			p.pos++
+			p.text("!")
+		} else if p.pos+1 < len(s) && s[p.pos+1] == '[' {
 			p.pos += 2
 			p.pushBracket(p.text("!["), true)
 		} else {
@@ -229,14 +345,33 @@ func (p *inliner) step() {
 	}
 }
 
+// noteRef reads a footnote reference, [^label], to a definition at i:
+// its normalized label and where it ends, or end 0.
+func (p *inliner) noteRef(i int) (label string, end int) {
+	s := p.s
+	if !p.gfm || len(p.notes) == 0 || i+1 >= len(s) || s[i] != '[' || s[i+1] != '^' {
+		return "", 0
+	}
+	j := i + 2
+	for j < len(s) && j-i < 1000 && s[j] != ']' && s[j] != '[' && s[j] != ' ' && s[j] != '\t' && s[j] != '\n' {
+		j++
+	}
+	if j < len(s) && s[j] == ']' && j > i+2 {
+		if label := normLabel(s[i+2 : j]); p.notes[label] {
+			return label, j + 1
+		}
+	}
+	return "", 0
+}
+
 // extAutolink finds the first GFM extended autolink (www., http://,
-// https://) that starts in s[from:to] where a link may start: at the
+// https://, ftp://) that starts in s[from:to] where a link may start: at the
 // start of the text, after white space, or after one of *_~(. It returns
 // where it starts and ends and its address, or k = -1.
 func extAutolink(s string, from, to int) (k, end int, dest string) {
 	for i := from; i < to; i++ {
 		c := s[i]
-		if c != 'w' && c != 'h' && c != 'W' && c != 'H' {
+		if c != 'w' && c != 'h' && c != 'f' && c != 'W' && c != 'H' && c != 'F' {
 			continue
 		}
 		if i > 0 && !strings.ContainsRune(" \t\n*_~(", rune(s[i-1])) {
@@ -247,7 +382,7 @@ func extAutolink(s string, from, to int) (k, end int, dest string) {
 		switch {
 		case hasPrefixFold(rest, "www."):
 			prefix = "http://"
-		case hasPrefixFold(rest, "http://"), hasPrefixFold(rest, "https://"):
+		case hasPrefixFold(rest, "http://"), hasPrefixFold(rest, "https://"), hasPrefixFold(rest, "ftp://"):
 		default:
 			continue
 		}

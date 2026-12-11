@@ -77,9 +77,37 @@ func TestGFM(t *testing.T) {
 		{"(https://a.b/c_d) *http://x.y*", `<p>(<a href="https://a.b/c_d">https://a.b/c_d</a>) <em><a href="http://x.y">http://x.y</a></em></p>`},
 		{"www.a_b.c_d nowww.x.y wwwx", "<p>www.a_b.c_d nowww.x.y wwwx</p>"},
 		{"`www.x.y` <http://a.b>", `<p><code>www.x.y</code> <a href="http://a.b">http://a.b</a></p>`},
+		// Found by the GFM spec's own examples (gfm_spec_test.go).
+		{"Anonymous FTP is available at ftp://foo.bar.baz.", `<p>Anonymous FTP is available at <a href="ftp://foo.bar.baz">ftp://foo.bar.baz</a>.</p>`},
+		{"foo@bar.baz hello@mail+xyz.example isn't valid, but hello+xyz@mail.example is.", `<p><a href="mailto:foo@bar.baz">foo@bar.baz</a> hello@mail+xyz.example isn't valid, but <a href="mailto:hello+xyz@mail.example">hello+xyz@mail.example</a> is.</p>`},
+		{"a.b-c_d@a.b\n\na.b-c_d@a.b.\n\na.b-c_d@a.b-\n\na.b-c_d@a.b_", `<p><a href="mailto:a.b-c_d@a.b">a.b-c_d@a.b</a></p><p><a href="mailto:a.b-c_d@a.b">a.b-c_d@a.b</a>.</p><p>a.b-c_d@a.b-</p><p>a.b-c_d@a.b_</p>`},
+		{"`a@b.c` [x@y.z](/u) <me@x.org>", `<p><code>a@b.c</code> <a href="/u">x@y.z</a> <a href="mailto:me@x.org">me@x.org</a></p>`},
+		{"text\n| a |\n| - |\n| b |", "<p>text</p><table><thead><tr><th>a</th></tr></thead><tbody><tr><td>b</td></tr></tbody></table>"},
+		{"Hi![^1]\n\n[^1]: n", `<p>Hi!<sup><a href="#fn-1" role="doc-noteref">1</a></sup></p><section role="doc-endnotes"><div role="doc-endnote" id="fn-1"><p>n</p></div></section>`},
 	} {
 		if got := render(t, c.in); got != c.want {
 			t.Errorf("%q:\n got %s\nwant %s", c.in, got, c.want)
+		}
+	}
+}
+
+// A table that interrupts a paragraph: each is traced to its own lines.
+func TestSourceMapTableAfterParagraph(t *testing.T) {
+	src := "> one\n> two\n> | a |\n> | - |\n> | b |\n"
+	d, _ := Parse(context.Background(), src)
+	h := d.Render(math.MaxInt)
+	html := string(h.B)
+	for _, c := range []struct{ html, src string }{
+		{"<p>one\ntwo</p>", "one\n> two"},
+		{"<tr><th>a</th></tr>", "| a |"},
+		{"<tr><td>b</td></tr>", "| b |"},
+	} {
+		i := strings.Index(html, c.html)
+		if i < 0 {
+			t.Fatalf("%q not in %q", c.html, html)
+		}
+		if s, e := h.Source(i), h.Source(i+len(c.html)); s < 0 || e > len(src) || s > e || src[s:e] != c.src {
+			t.Errorf("%q maps to [%d,%d), want %q", c.html, s, e, c.src)
 		}
 	}
 }
