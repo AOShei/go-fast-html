@@ -1,7 +1,6 @@
 # Changelog
 
-## Unreleased
-
+## v0.17.0 (2026-12-11)
 - **Pins go-fast-core v0.7.1 (from v0.7.0); the output is unchanged.** v0.7.1 changes only the XML scanner (`xmlscan`, a new option `DeepNames`), which this library does not use.
   - Over every file of the shared corpus, those this library does not read too (10,313 dev files, 3,414 held-out), the command's JSON against the main branch, 0 files missing: every file byte for byte the same, exit statuses and messages too (the held-out files by hash).
 - **Pins go-fast-core v0.7.0 (from v0.6.6): reading allocates a little less, and the output is unchanged.** v0.7.0 makes `Location.Chars` and `CharsLength` `uint32`, not `int64`, so that a `Block` is 248 bytes again, not 256: an object of more than 512 bytes that holds pointers carries an 8-byte header inside its size class, so from 256 bytes every array of a `[]Block` grown by append from 3 blocks up took the next size class (go-fast-core: 10 to 20 percent more bytes for such arrays). This library does not name the two fields; the JSON and schema 0.4 are unchanged. Measured with one worker, the collector held off, each file's least of 15 readings (5 rounds of 3; a round of 3 alone varied by up to a few percent from one run to the next), in MB of 10^6 bytes: over the shared corpus's 419 development files this library reads (HTML, MHTML, EPUB, Markdown, JSON, YAML, subtitles), 179.84 MB allocated where it was 180.65 (0.4% less; 268 files less, 14 more), and one allocation more. Over those files of the shared corpus (419 development, 143 held out), JSON with default options, against the main branch: byte for byte the same, exit statuses and messages too, the held-out files compared by hash.
