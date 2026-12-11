@@ -370,7 +370,7 @@ func xmlRepairs(doc *gofastcore.Document, reps ...epub.XMLRepair) {
 		}
 		if r.Damaged != nil {
 			doc.Warn(gofastcore.SeverityWarning, gofastcore.WarnInputStreamDamaged,
-				fmt.Sprintf("%s could not be read to its end (%v); what came before was used", name, r.Damaged))
+				fmt.Sprintf("%s could not be read to its end (%s); what came before was used", name, clean.Label(r.Damaged.Error())))
 		}
 	}
 }
