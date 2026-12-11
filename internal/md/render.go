@@ -57,24 +57,31 @@ type renderer struct {
 
 // Render writes the document as HTML, stopping before limit bytes. Link
 // and image addresses are written as the source has them.
-func (d *Doc) Render(limit int) *HTML {
-	r := &renderer{o: &HTML{Replaced: d.replaced}, refs: d.refs, limit: limit, gfm: d.GFM, notes: d.notes}
-	if d.GFM && len(d.notes) > 0 {
-		r.noteLabel, r.noteNum = map[string]bool{}, map[string]int{}
-		for _, n := range d.notes {
-			r.noteLabel[n.label] = true
+func (d *Doc) Render(limit int) *HTML { return d.render(limit, false, d.GFM) }
+
+// RenderSpec writes the document as the CommonMark reference renderer
+// does, with addresses percent-encoded and the inline extensions of GFM
+// off, for comparison with the CommonMark spec.
+func (d *Doc) RenderSpec() *HTML { return d.render(1<<30, true, false) }
+
+// RenderSpecGFM is Render with addresses percent-encoded, as the GFM
+// reference renderer (cmark-gfm) writes them, for comparison with the
+// GFM spec.
+func (d *Doc) RenderSpecGFM() *HTML { return d.render(1<<30, true, d.GFM) }
+
+func (d *Doc) render(limit int, spec, gfm bool) *HTML {
+	r := &renderer{o: &HTML{Replaced: d.replaced}, refs: d.refs, limit: limit, spec: spec, gfm: gfm}
+	if gfm {
+		r.notes = d.notes
+		if len(d.notes) > 0 {
+			r.noteLabel, r.noteNum = map[string]bool{}, map[string]int{}
+			for _, n := range d.notes {
+				r.noteLabel[n.label] = true
+			}
 		}
 	}
 	r.block(d.root, false)
 	r.footnotes()
-	return r.o
-}
-
-// RenderSpec writes the document as the CommonMark reference renderer
-// does, with addresses percent-encoded, for comparison with the spec.
-func (d *Doc) RenderSpec() *HTML {
-	r := &renderer{o: &HTML{Replaced: d.replaced}, refs: d.refs, limit: 1 << 30, spec: true}
-	r.block(d.root, false)
 	return r.o
 }
 

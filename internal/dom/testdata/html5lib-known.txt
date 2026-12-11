@@ -1,0 +1,1860 @@
+# The html5lib tree-construction tests (testdata/spec-data.tsv) whose tree
+# differs from the one internal/dom builds, by file and number (counted
+# from 1 in the file), with the codes that say why, as html5lib_test.go
+# defines them. Codes of checkedCodes are checked: the two trees are equal
+# once projected for them. The others are choices of the builder, or
+# parts of the standard it does not follow, that the test cannot check
+# by projection; it checks that the example still differs.
+# Regenerate the list of failures with GOFASTHTML_HTML5LIB_SURVEY=<file>.
+adoption01.dat:1 adoption
+adoption01.dat:2 adoption
+adoption01.dat:3 adoption
+adoption01.dat:4 implied
+adoption01.dat:5 adoption
+adoption01.dat:6 adoption
+adoption01.dat:7 adoption
+adoption01.dat:8 adoption
+adoption01.dat:9 adoption
+adoption01.dat:10 implied
+adoption01.dat:11 implied tbody
+adoption01.dat:12 implied tbody
+adoption01.dat:13 implied
+adoption01.dat:14 adoption
+adoption01.dat:15 adoption
+adoption01.dat:16 implied
+adoption01.dat:17 implied
+adoption01.dat:18 fragment
+adoption02.dat:1 adoption
+adoption02.dat:2 adoption
+adoption02.dat:3 implied
+adoption02.dat:4 adoption
+blocks.dat:1 doctype implied
+blocks.dat:2 blockend
+blocks.dat:3 doctype implied
+blocks.dat:4 blockend
+blocks.dat:5 doctype implied
+blocks.dat:6 blockend
+blocks.dat:7 doctype implied
+blocks.dat:8 blockend
+blocks.dat:9 doctype implied
+blocks.dat:10 blockend
+blocks.dat:11 doctype implied
+blocks.dat:12 blockend
+blocks.dat:13 doctype implied
+blocks.dat:14 blockend
+blocks.dat:15 doctype implied
+blocks.dat:16 blockend
+blocks.dat:17 doctype implied
+blocks.dat:18 blockend
+blocks.dat:19 doctype implied
+blocks.dat:20 blockend
+blocks.dat:21 doctype implied
+blocks.dat:22 blockend
+blocks.dat:23 doctype implied
+blocks.dat:24 blockend
+blocks.dat:25 doctype implied
+blocks.dat:26 blockend
+blocks.dat:27 doctype implied
+blocks.dat:28 blockend
+blocks.dat:29 doctype implied
+blocks.dat:30 blockend
+blocks.dat:31 doctype implied
+blocks.dat:32 blockend
+blocks.dat:33 doctype implied
+blocks.dat:34 blockend
+blocks.dat:35 doctype implied
+blocks.dat:36 blockend
+blocks.dat:37 doctype implied
+blocks.dat:38 blockend
+blocks.dat:39 doctype implied
+blocks.dat:40 blockend
+blocks.dat:41 doctype implied
+blocks.dat:42 blockend
+blocks.dat:43 doctype implied
+blocks.dat:44 blockend
+blocks.dat:45 doctype implied
+blocks.dat:46 blockend
+blocks.dat:47 doctype implied
+blocks.dat:48 blockend
+comments01.dat:1 implied
+comments01.dat:2 implied
+comments01.dat:3 implied
+comments01.dat:4 implied
+comments01.dat:5 implied
+comments01.dat:6 implied
+comments01.dat:7 implied
+comments01.dat:8 implied
+comments01.dat:9 implied
+comments01.dat:10 implied
+comments01.dat:11 implied
+comments01.dat:12 implied
+comments01.dat:13 implied
+comments01.dat:14 implied
+comments01.dat:15 implied
+comments01.dat:16 implied
+doctype01.dat:1 doctype implied
+doctype01.dat:2 doctype implied
+doctype01.dat:3 doctype implied
+doctype01.dat:4 doctype implied
+doctype01.dat:5 doctype implied
+doctype01.dat:6 doctype implied
+doctype01.dat:7 doctype implied
+doctype01.dat:8 doctype implied
+doctype01.dat:9 doctype implied
+doctype01.dat:10 doctype implied
+doctype01.dat:11 doctype implied
+doctype01.dat:12 doctype implied
+doctype01.dat:13 doctype implied
+doctype01.dat:14 doctype implied
+doctype01.dat:15 doctype implied
+doctype01.dat:16 doctype implied
+doctype01.dat:17 doctype implied
+doctype01.dat:18 doctype implied
+doctype01.dat:19 doctype implied
+doctype01.dat:20 doctype implied
+doctype01.dat:21 doctype implied
+doctype01.dat:22 doctype implied
+doctype01.dat:23 doctype implied
+doctype01.dat:24 doctype implied
+doctype01.dat:25 doctype implied
+doctype01.dat:26 doctype implied
+doctype01.dat:27 doctype implied
+doctype01.dat:28 doctype implied
+doctype01.dat:29 doctype implied
+doctype01.dat:30 doctype implied
+doctype01.dat:31 beforehead
+doctype01.dat:32 doctype implied
+doctype01.dat:33 doctype implied
+doctype01.dat:34 doctype implied
+doctype01.dat:35 doctype implied
+doctype01.dat:36 doctype implied
+doctype01.dat:37 doctype implied
+domjs-unsafe.dat:1 implied
+domjs-unsafe.dat:2 implied cr
+domjs-unsafe.dat:3 implied cr
+domjs-unsafe.dat:4 nul
+domjs-unsafe.dat:5 nul
+domjs-unsafe.dat:6 nul
+domjs-unsafe.dat:7 nul
+domjs-unsafe.dat:8 nul
+domjs-unsafe.dat:9 implied
+domjs-unsafe.dat:10 implied
+domjs-unsafe.dat:11 implied
+domjs-unsafe.dat:12 implied
+domjs-unsafe.dat:13 implied
+domjs-unsafe.dat:14 implied
+domjs-unsafe.dat:15 nul
+domjs-unsafe.dat:16 nul
+domjs-unsafe.dat:17 nul
+domjs-unsafe.dat:18 implied
+domjs-unsafe.dat:19 implied
+domjs-unsafe.dat:20 implied
+domjs-unsafe.dat:21 implied
+domjs-unsafe.dat:22 implied
+domjs-unsafe.dat:23 implied
+domjs-unsafe.dat:24 implied
+domjs-unsafe.dat:25 implied
+domjs-unsafe.dat:26 implied
+domjs-unsafe.dat:27 doctype implied
+domjs-unsafe.dat:28 implied
+domjs-unsafe.dat:29 implied
+domjs-unsafe.dat:30 implied
+domjs-unsafe.dat:31 implied
+domjs-unsafe.dat:32 implied
+domjs-unsafe.dat:33 implied
+domjs-unsafe.dat:34 implied
+domjs-unsafe.dat:35 implied
+domjs-unsafe.dat:36 implied
+domjs-unsafe.dat:37 colgroup
+domjs-unsafe.dat:38 implied
+domjs-unsafe.dat:39 implied
+domjs-unsafe.dat:40 frameset
+domjs-unsafe.dat:41 frameset
+domjs-unsafe.dat:42 frameset
+domjs-unsafe.dat:43 implied
+domjs-unsafe.dat:44 implied
+domjs-unsafe.dat:45 implied
+domjs-unsafe.dat:46 implied
+domjs-unsafe.dat:47 implied
+domjs-unsafe.dat:48 implied
+domjs-unsafe.dat:49 implied
+entities01.dat:1 implied
+entities01.dat:2 implied
+entities01.dat:3 implied
+entities01.dat:4 implied
+entities01.dat:5 implied
+entities01.dat:6 implied
+entities01.dat:7 implied
+entities01.dat:8 implied
+entities01.dat:9 implied
+entities01.dat:10 implied
+entities01.dat:11 implied
+entities01.dat:12 implied
+entities01.dat:13 implied
+entities01.dat:14 implied
+entities01.dat:15 implied
+entities01.dat:16 implied
+entities01.dat:17 implied
+entities01.dat:18 implied
+entities01.dat:19 implied
+entities01.dat:20 implied
+entities01.dat:21 implied
+entities01.dat:22 implied
+entities01.dat:23 implied
+entities01.dat:24 implied
+entities01.dat:25 implied
+entities01.dat:26 implied
+entities01.dat:27 implied
+entities01.dat:28 implied
+entities01.dat:29 implied
+entities01.dat:30 implied
+entities01.dat:31 implied
+entities01.dat:32 implied
+entities01.dat:33 implied
+entities01.dat:34 implied
+entities01.dat:35 implied
+entities01.dat:36 implied
+entities01.dat:37 implied
+entities01.dat:38 implied
+entities01.dat:39 implied
+entities01.dat:40 implied
+entities01.dat:41 implied
+entities01.dat:42 implied
+entities01.dat:43 implied
+entities01.dat:44 implied
+entities01.dat:45 implied
+entities01.dat:46 implied
+entities01.dat:47 implied
+entities01.dat:48 implied
+entities01.dat:49 implied
+entities01.dat:50 implied
+entities01.dat:51 implied
+entities01.dat:52 implied
+entities01.dat:53 implied
+entities01.dat:54 implied
+entities01.dat:55 implied
+entities01.dat:56 implied
+entities01.dat:57 implied
+entities01.dat:58 implied
+entities01.dat:59 implied
+entities01.dat:60 implied
+entities01.dat:61 implied
+entities01.dat:62 implied
+entities01.dat:63 implied
+entities01.dat:64 implied
+entities01.dat:65 implied
+entities01.dat:66 implied
+entities01.dat:67 implied
+entities01.dat:68 implied
+entities01.dat:69 implied
+entities01.dat:70 implied
+entities01.dat:71 implied
+entities01.dat:72 implied
+entities01.dat:73 implied
+entities01.dat:74 implied
+entities01.dat:75 implied
+entities02.dat:1 implied
+entities02.dat:2 implied
+entities02.dat:3 implied
+entities02.dat:4 implied
+entities02.dat:5 implied
+entities02.dat:6 implied
+entities02.dat:7 implied
+entities02.dat:8 implied
+entities02.dat:9 implied
+entities02.dat:10 implied
+entities02.dat:11 implied
+entities02.dat:12 implied
+entities02.dat:13 implied
+entities02.dat:14 implied
+entities02.dat:15 implied
+entities02.dat:16 implied
+entities02.dat:17 implied
+entities02.dat:18 implied
+entities02.dat:19 implied
+entities02.dat:20 implied
+entities02.dat:21 implied
+entities02.dat:22 implied
+entities02.dat:23 implied
+entities02.dat:24 implied
+entities02.dat:25 implied
+entities02.dat:26 implied
+foreign-fragment.dat:3 fragment
+foreign-fragment.dat:4 fragment
+foreign-fragment.dat:19 fragment
+foreign-fragment.dat:20 fragment
+foreign-fragment.dat:23 fragment
+foreign-fragment.dat:24 fragment
+foreign-fragment.dat:27 fragment
+foreign-fragment.dat:28 fragment
+foreign-fragment.dat:31 fragment
+foreign-fragment.dat:32 fragment
+foreign-fragment.dat:35 fragment
+foreign-fragment.dat:36 fragment
+foreign-fragment.dat:40 fragment
+foreign-fragment.dat:42 fragment
+foreign-fragment.dat:53 implied
+foreign-fragment.dat:54 implied
+foreign-fragment.dat:55 implied
+foreign-fragment.dat:56 fragment
+foreign-fragment.dat:57 fragment
+foreign-fragment.dat:60 endp
+foreign-fragment.dat:62 fragment
+foreign-fragment.dat:63 fragment
+foreign-fragment.dat:64 fragment
+foreign-fragment.dat:66 fragment
+html5test-com.dat:1 implied
+html5test-com.dat:2 implied
+html5test-com.dat:3 implied
+html5test-com.dat:4 implied
+html5test-com.dat:5 implied
+html5test-com.dat:6 doctype implied
+html5test-com.dat:7 implied
+html5test-com.dat:8 implied
+html5test-com.dat:9 implied
+html5test-com.dat:10 implied
+html5test-com.dat:11 implied
+html5test-com.dat:12 pi
+html5test-com.dat:13 implied
+html5test-com.dat:14 implied
+html5test-com.dat:15 implied
+html5test-com.dat:16 implied
+html5test-com.dat:17 implied
+html5test-com.dat:18 implied
+html5test-com.dat:19 implied
+html5test-com.dat:20 implied
+html5test-com.dat:21 implied
+html5test-com.dat:22 implied
+html5test-com.dat:23 implied
+html5test-com.dat:24 implied
+html5test-com.dat:25 implied
+html5test-com.dat:26 form
+html5test-com.dat:27 adoption
+html5test-com.dat:28 implied
+html5test-com.dat:29 implied
+html5test-com.dat:30 implied
+inbody01.dat:1 implied
+inbody01.dat:2 implied
+inbody01.dat:3 implied
+inbody01.dat:4 implied
+isindex.dat:1 implied
+isindex.dat:2 implied
+isindex.dat:3 implied
+isindex.dat:4 doctype implied
+main-element.dat:1 doctype implied
+main-element.dat:2 blockend
+main-element.dat:3 doctype implied
+menuitem-element.dat:1 implied
+menuitem-element.dat:2 implied
+menuitem-element.dat:3 doctype implied
+menuitem-element.dat:4 doctype implied
+menuitem-element.dat:5 doctype implied
+menuitem-element.dat:6 doctype implied
+menuitem-element.dat:7 doctype implied
+menuitem-element.dat:8 doctype implied
+menuitem-element.dat:9 doctype implied
+menuitem-element.dat:10 doctype implied
+menuitem-element.dat:11 doctype implied
+menuitem-element.dat:12 doctype implied
+menuitem-element.dat:13 doctype implied
+menuitem-element.dat:14 doctype implied
+menuitem-element.dat:15 doctype implied
+menuitem-element.dat:16 doctype implied
+menuitem-element.dat:17 doctype implied
+menuitem-element.dat:18 doctype implied
+menuitem-element.dat:19 doctype implied
+menuitem-element.dat:20 doctype implied
+namespace-sensitivity.dat:1 implied tbody
+noscript01.dat:1 implied
+noscript01.dat:2 noscript
+noscript01.dat:3 implied
+noscript01.dat:4 implied
+noscript01.dat:5 implied
+noscript01.dat:6 implied
+noscript01.dat:7 implied
+noscript01.dat:8 implied
+noscript01.dat:9 implied
+noscript01.dat:10 implied
+noscript01.dat:11 implied
+noscript01.dat:12 noscript
+noscript01.dat:13 implied
+noscript01.dat:14 noscript
+noscript01.dat:15 implied
+noscript01.dat:16 noscript
+noscript01.dat:17 noscript
+noscript01.dat:18 implied
+pending-spec-changes-plain-text-unsafe.dat:1 nul
+pending-spec-changes.dat:1 frameset
+pending-spec-changes.dat:2 doctype implied
+pending-spec-changes.dat:3 implied tbody
+plain-text-unsafe.dat:1 implied
+plain-text-unsafe.dat:2 nul
+plain-text-unsafe.dat:3 nul
+plain-text-unsafe.dat:4 nul
+plain-text-unsafe.dat:5 nul
+plain-text-unsafe.dat:6 nul
+plain-text-unsafe.dat:7 nul
+plain-text-unsafe.dat:8 nul
+plain-text-unsafe.dat:9 nul
+plain-text-unsafe.dat:10 nul
+plain-text-unsafe.dat:11 nul
+plain-text-unsafe.dat:12 nul
+plain-text-unsafe.dat:13 nul
+plain-text-unsafe.dat:14 nul
+plain-text-unsafe.dat:15 nul
+plain-text-unsafe.dat:16 nul
+plain-text-unsafe.dat:17 nul
+plain-text-unsafe.dat:18 nul
+plain-text-unsafe.dat:19 nul
+plain-text-unsafe.dat:20 nul
+plain-text-unsafe.dat:21 nul
+plain-text-unsafe.dat:22 nul
+plain-text-unsafe.dat:23 nul
+plain-text-unsafe.dat:24 nul
+plain-text-unsafe.dat:25 nul
+plain-text-unsafe.dat:26 nul
+plain-text-unsafe.dat:27 frameset
+plain-text-unsafe.dat:28 frameset
+plain-text-unsafe.dat:29 doctype implied cr
+plain-text-unsafe.dat:30 doctype implied cr
+plain-text-unsafe.dat:31 doctype implied
+plain-text-unsafe.dat:32 nul
+plain-text-unsafe.dat:33 nul
+plain-text-unsafe.dat:34 nul
+plain-text-unsafe.dat:35 nul
+plain-text-unsafe.dat:36 nul
+plain-text-unsafe.dat:37 nul
+plain-text-unsafe.dat:38 nul
+plain-text-unsafe.dat:39 nul
+plain-text-unsafe.dat:40 nul
+plain-text-unsafe.dat:41 nul
+plain-text-unsafe.dat:42 nul
+plain-text-unsafe.dat:43 fragment
+plain-text-unsafe.dat:44 fragment
+plain-text-unsafe.dat:45 fragment
+plain-text-unsafe.dat:46 fragment
+plain-text-unsafe.dat:47 fragment
+plain-text-unsafe.dat:48 fragment
+plain-text-unsafe.dat:49 fragment
+plain-text-unsafe.dat:50 fragment
+plain-text-unsafe.dat:51 fragment
+plain-text-unsafe.dat:52 fragment
+plain-text-unsafe.dat:53 fragment
+processing-instructions.dat:1 pi
+processing-instructions.dat:2 pi
+processing-instructions.dat:3 pi
+processing-instructions.dat:4 pi
+processing-instructions.dat:5 pi
+processing-instructions.dat:6 pi
+processing-instructions.dat:7 pi
+processing-instructions.dat:8 pi
+processing-instructions.dat:9 pi
+processing-instructions.dat:10 pi
+processing-instructions.dat:11 pi
+processing-instructions.dat:12 pi
+processing-instructions.dat:13 pi
+processing-instructions.dat:14 pi
+processing-instructions.dat:15 pi
+processing-instructions.dat:16 pi
+processing-instructions.dat:17 pi
+processing-instructions.dat:18 pi
+processing-instructions.dat:19 pi
+processing-instructions.dat:20 pi
+processing-instructions.dat:21 pi
+processing-instructions.dat:22 pi
+processing-instructions.dat:23 pi
+processing-instructions.dat:24 pi
+processing-instructions.dat:25 pi
+processing-instructions.dat:26 pi
+processing-instructions.dat:27 pi
+processing-instructions.dat:28 pi
+processing-instructions.dat:29 pi
+processing-instructions.dat:30 pi
+processing-instructions.dat:31 pi
+processing-instructions.dat:32 pi
+processing-instructions.dat:33 pi
+processing-instructions.dat:34 pi
+processing-instructions.dat:35 pi
+processing-instructions.dat:36 pi
+processing-instructions.dat:37 pi
+processing-instructions.dat:38 pi
+processing-instructions.dat:39 pi
+processing-instructions.dat:40 pi
+processing-instructions.dat:41 pi
+processing-instructions.dat:42 pi
+processing-instructions.dat:43 pi
+processing-instructions.dat:44 pi
+processing-instructions.dat:45 pi
+processing-instructions.dat:46 pi
+processing-instructions.dat:47 pi
+processing-instructions.dat:48 pi
+processing-instructions.dat:49 pi
+processing-instructions.dat:50 pi
+processing-instructions.dat:51 pi
+processing-instructions.dat:52 pi
+processing-instructions.dat:53 pi
+processing-instructions.dat:54 pi
+processing-instructions.dat:55 pi
+processing-instructions.dat:56 pi
+processing-instructions.dat:57 pi
+processing-instructions.dat:58 pi
+processing-instructions.dat:59 pi
+processing-instructions.dat:60 pi
+processing-instructions.dat:61 pi
+processing-instructions.dat:62 pi
+processing-instructions.dat:63 pi
+processing-instructions.dat:64 pi
+processing-instructions.dat:65 pi
+processing-instructions.dat:66 implied
+processing-instructions.dat:67 implied
+processing-instructions.dat:68 implied
+processing-instructions.dat:69 implied
+processing-instructions.dat:70 implied
+processing-instructions.dat:71 implied
+processing-instructions.dat:72 implied
+processing-instructions.dat:73 implied
+processing-instructions.dat:74 implied
+processing-instructions.dat:75 implied
+processing-instructions.dat:76 implied
+processing-instructions.dat:77 implied
+processing-instructions.dat:78 implied
+processing-instructions.dat:79 implied
+processing-instructions.dat:80 implied
+processing-instructions.dat:81 implied
+processing-instructions.dat:82 implied
+processing-instructions.dat:83 implied
+processing-instructions.dat:84 implied
+processing-instructions.dat:85 implied
+processing-instructions.dat:86 implied
+processing-instructions.dat:87 implied
+processing-instructions.dat:88 implied
+processing-instructions.dat:89 implied
+processing-instructions.dat:90 implied
+processing-instructions.dat:91 implied
+processing-instructions.dat:92 implied
+processing-instructions.dat:93 implied
+processing-instructions.dat:94 implied
+processing-instructions.dat:95 implied
+processing-instructions.dat:96 implied
+processing-instructions.dat:97 implied
+processing-instructions.dat:98 implied
+processing-instructions.dat:99 implied
+processing-instructions.dat:100 implied
+processing-instructions.dat:101 pi
+processing-instructions.dat:102 pi
+processing-instructions.dat:103 pi
+processing-instructions.dat:104 pi
+processing-instructions.dat:105 pi
+processing-instructions.dat:106 pi
+processing-instructions.dat:107 implied
+processing-instructions.dat:108 pi
+processing-instructions.dat:109 pi
+processing-instructions.dat:110 pi
+processing-instructions.dat:111 pi
+processing-instructions.dat:112 implied
+processing-instructions.dat:113 implied
+processing-instructions.dat:114 pi
+processing-instructions.dat:115 pi
+processing-instructions.dat:116 pi
+processing-instructions.dat:117 pi
+processing-instructions.dat:118 pi
+processing-instructions.dat:119 pi
+processing-instructions.dat:120 pi
+processing-instructions.dat:121 implied
+processing-instructions.dat:122 implied
+processing-instructions.dat:123 pi
+processing-instructions.dat:124 pi
+quirks01.dat:1 doctype implied
+quirks01.dat:2 quirks
+quirks01.dat:3 quirks
+quirks01.dat:4 quirks
+ruby.dat:1 implied
+ruby.dat:2 implied
+ruby.dat:3 implied
+ruby.dat:4 implied
+ruby.dat:5 implied
+ruby.dat:6 implied
+ruby.dat:7 implied
+ruby.dat:8 implied
+ruby.dat:9 implied
+ruby.dat:10 implied
+ruby.dat:11 implied
+ruby.dat:12 implied
+ruby.dat:13 implied
+ruby.dat:14 implied
+ruby.dat:15 implied
+ruby.dat:16 implied
+ruby.dat:17 implied
+ruby.dat:18 implied
+ruby.dat:19 implied
+ruby.dat:20 implied
+ruby.dat:21 implied
+scriptdata01.dat:1 implied
+scriptdata01.dat:2 implied
+scriptdata01.dat:3 implied
+scriptdata01.dat:4 implied
+scriptdata01.dat:5 implied
+scriptdata01.dat:6 implied
+scriptdata01.dat:7 implied
+scriptdata01.dat:8 implied
+scriptdata01.dat:9 implied
+scriptdata01.dat:10 implied
+scriptdata01.dat:11 implied
+scriptdata01.dat:12 implied
+scriptdata01.dat:13 implied
+scriptdata01.dat:14 implied
+scriptdata01.dat:15 implied
+scriptdata01.dat:16 implied
+scriptdata01.dat:17 implied
+scriptdata01.dat:18 implied
+scriptdata01.dat:19 implied
+scriptdata01.dat:20 implied
+scriptdata01.dat:21 implied
+scriptdata01.dat:22 implied
+scriptdata01.dat:23 implied
+scriptdata01.dat:24 implied
+scriptdata01.dat:25 implied
+scriptdata01.dat:26 implied
+scripted_adoption01.dat:1 scripting
+scripted_ark.dat:1 scripting
+scripted_foster01.dat:1 scripting
+scripted_foster01.dat:2 scripting
+scripted_webkit01.dat:1 scripting
+scripted_webkit01.dat:2 scripting
+search-element.dat:1 doctype implied
+search-element.dat:2 blockend
+search-element.dat:3 doctype implied
+search-element.dat:4 adoption
+search-element.dat:5 adoption
+search-element.dat:6 doctype implied
+search-element.dat:7 doctype implied
+search-element.dat:8 doctype implied
+tables01.dat:1 implied tbody
+tables01.dat:2 implied tbody
+tables01.dat:3 colgroup
+tables01.dat:4 colgroup
+tables01.dat:5 implied
+tables01.dat:6 implied tbody
+tables01.dat:7 implied
+tables01.dat:8 selectintable
+tables01.dat:9 implied
+tables01.dat:10 implied tbody
+tables01.dat:11 implied tbody
+tables01.dat:12 implied tbody
+tables01.dat:13 implied tbody
+tables01.dat:14 implied tbody
+tables01.dat:15 implied tbody
+tables01.dat:16 implied tbody
+tables01.dat:17 implied tbody
+tables01.dat:18 modes
+tables01.dat:19 implied
+template.dat:1 implied
+template.dat:2 implied
+template.dat:3 implied
+template.dat:4 implied
+template.dat:5 implied
+template.dat:6 template
+template.dat:7 implied
+template.dat:8 implied
+template.dat:9 implied
+template.dat:10 implied
+template.dat:11 implied
+template.dat:12 implied
+template.dat:13 implied
+template.dat:14 implied
+template.dat:15 implied
+template.dat:16 implied
+template.dat:17 implied
+template.dat:18 implied
+template.dat:19 implied
+template.dat:20 implied
+template.dat:21 implied
+template.dat:22 implied
+template.dat:23 implied
+template.dat:24 implied
+template.dat:25 implied
+template.dat:26 implied
+template.dat:27 template
+template.dat:28 template
+template.dat:29 template
+template.dat:30 template
+template.dat:31 template
+template.dat:32 template
+template.dat:33 template
+template.dat:34 template
+template.dat:35 template
+template.dat:36 template
+template.dat:37 template
+template.dat:38 template
+template.dat:39 template
+template.dat:40 frameset
+template.dat:41 frameset
+template.dat:42 implied
+template.dat:43 implied
+template.dat:44 frameset
+template.dat:45 frameset
+template.dat:46 frameset
+template.dat:47 implied
+template.dat:48 implied
+template.dat:49 implied
+template.dat:50 template
+template.dat:51 template
+template.dat:52 template
+template.dat:53 template
+template.dat:54 template
+template.dat:55 template
+template.dat:56 template
+template.dat:57 template
+template.dat:58 template
+template.dat:59 template
+template.dat:60 template
+template.dat:61 template
+template.dat:62 template
+template.dat:63 template
+template.dat:64 implied
+template.dat:65 implied
+template.dat:66 implied
+template.dat:67 template
+template.dat:68 template
+template.dat:69 template
+template.dat:70 template
+template.dat:71 implied
+template.dat:72 implied
+template.dat:73 template
+template.dat:74 frameset
+template.dat:75 template
+template.dat:76 template
+template.dat:77 implied
+template.dat:78 template
+template.dat:79 template
+template.dat:80 template
+template.dat:81 template
+template.dat:82 template
+template.dat:83 template
+template.dat:84 template
+template.dat:85 implied
+template.dat:86 template
+template.dat:87 implied
+template.dat:88 implied
+template.dat:89 implied
+template.dat:90 implied
+template.dat:91 implied
+template.dat:92 implied tbody
+template.dat:93 template
+template.dat:94 template
+template.dat:95 template
+template.dat:96 template
+template.dat:97 template
+template.dat:98 implied tbody
+template.dat:99 implied
+template.dat:100 frameset
+template.dat:101 implied
+template.dat:102 implied
+template.dat:103 template
+template.dat:104 template
+template.dat:105 template
+template.dat:106 implied
+template.dat:107 template
+template.dat:108 implied
+template.dat:109 implied tbody
+template.dat:110 implied
+template.dat:111 implied
+template.dat:112 implied
+template.dat:113 implied
+template.dat:114 doctype implied
+template.dat:115 template
+template.dat:117 implied
+template.dat:119 implied
+template.dat:121 implied
+template.dat:122 template
+template.dat:123 template
+template.dat:124 fragment
+template.dat:125 template
+template.dat:126 template
+template.dat:127 template
+tests1.dat:1 implied
+tests1.dat:2 implied
+tests1.dat:3 implied
+tests1.dat:4 implied
+tests1.dat:5 implied
+tests1.dat:6 implied
+tests1.dat:7 implied
+tests1.dat:8 implied
+tests1.dat:12 implied
+tests1.dat:14 implied
+tests1.dat:15 implied
+tests1.dat:16 implied
+tests1.dat:17 implied
+tests1.dat:18 implied
+tests1.dat:19 implied
+tests1.dat:20 implied tbody
+tests1.dat:21 implied tbody
+tests1.dat:22 implied
+tests1.dat:23 adoption
+tests1.dat:24 adoption
+tests1.dat:25 doctype implied
+tests1.dat:26 endp
+tests1.dat:27 implied
+tests1.dat:28 implied
+tests1.dat:29 endp
+tests1.dat:30 selectnest
+tests1.dat:31 adoption
+tests1.dat:32 implied
+tests1.dat:33 implied tbody
+tests1.dat:34 head
+tests1.dat:35 doctype implied
+tests1.dat:36 implied
+tests1.dat:37 implied
+tests1.dat:38 implied
+tests1.dat:39 implied
+tests1.dat:40 pi
+tests1.dat:41 implied
+tests1.dat:42 implied
+tests1.dat:43 implied
+tests1.dat:44 pi
+tests1.dat:45 implied
+tests1.dat:46 implied
+tests1.dat:47 pi
+tests1.dat:48 implied
+tests1.dat:49 implied
+tests1.dat:50 doctype implied
+tests1.dat:51 doctype implied
+tests1.dat:52 adoption
+tests1.dat:53 implied
+tests1.dat:54 implied
+tests1.dat:55 doctype implied
+tests1.dat:56 doctype implied
+tests1.dat:57 adoption
+tests1.dat:58 implied
+tests1.dat:59 implied
+tests1.dat:60 implied
+tests1.dat:61 adoption
+tests1.dat:62 implied
+tests1.dat:63 implied
+tests1.dat:64 implied
+tests1.dat:65 implied
+tests1.dat:66 implied
+tests1.dat:67 implied
+tests1.dat:68 implied
+tests1.dat:69 implied
+tests1.dat:70 implied
+tests1.dat:71 adoption
+tests1.dat:72 adoption
+tests1.dat:73 adoption
+tests1.dat:74 adoption
+tests1.dat:75 adoption
+tests1.dat:76 adoption
+tests1.dat:77 implied
+tests1.dat:78 adoption
+tests1.dat:79 implied tbody
+tests1.dat:80 implied tbody
+tests1.dat:81 implied
+tests1.dat:82 implied
+tests1.dat:83 doctype implied
+tests1.dat:84 implied
+tests1.dat:85 implied
+tests1.dat:86 implied
+tests1.dat:87 implied tbody
+tests1.dat:88 implied
+tests1.dat:89 implied
+tests1.dat:90 implied
+tests1.dat:91 adoption
+tests1.dat:92 implied
+tests1.dat:93 implied
+tests1.dat:94 implied tbody
+tests1.dat:95 implied
+tests1.dat:96 adoption
+tests1.dat:97 adoption
+tests1.dat:98 endp
+tests1.dat:99 implied
+tests1.dat:100 selectnest
+tests1.dat:102 adoption
+tests1.dat:103 blockend
+tests1.dat:104 implied
+tests1.dat:105 frameset
+tests1.dat:106 implied tbody
+tests1.dat:107 implied
+tests1.dat:108 colgroup
+tests1.dat:109 implied tbody
+tests1.dat:110 endp
+tests1.dat:111 endp
+tests1.dat:112 frameset
+tests10.dat:1 doctype implied
+tests10.dat:2 doctype implied
+tests10.dat:3 doctype implied
+tests10.dat:4 doctype implied
+tests10.dat:5 doctype implied
+tests10.dat:6 doctype implied
+tests10.dat:7 doctype implied
+tests10.dat:8 doctype implied
+tests10.dat:9 doctype implied
+tests10.dat:10 doctype implied
+tests10.dat:11 doctype implied
+tests10.dat:12 doctype implied
+tests10.dat:13 doctype implied
+tests10.dat:14 doctype implied
+tests10.dat:15 doctype implied
+tests10.dat:16 colgroup
+tests10.dat:17 doctype implied tbody
+tests10.dat:18 doctype implied
+tests10.dat:19 doctype implied
+tests10.dat:20 doctype implied
+tests10.dat:21 frameset
+tests10.dat:22 frameset
+tests10.dat:23 doctype implied
+tests10.dat:24 doctype implied
+tests10.dat:25 doctype implied
+tests10.dat:26 doctype implied
+tests10.dat:27 implied
+tests10.dat:28 implied
+tests10.dat:29 implied
+tests10.dat:30 implied
+tests10.dat:31 implied
+tests10.dat:32 implied
+tests10.dat:33 doctype implied
+tests10.dat:34 doctype implied
+tests10.dat:35 doctype implied
+tests10.dat:36 doctype implied
+tests10.dat:37 implied
+tests10.dat:38 implied
+tests10.dat:39 implied
+tests10.dat:40 implied
+tests10.dat:41 implied tbody
+tests10.dat:42 implied
+tests10.dat:43 implied
+tests10.dat:44 implied
+tests10.dat:45 implied
+tests10.dat:46 implied
+tests10.dat:47 implied
+tests10.dat:48 implied
+tests10.dat:49 implied
+tests10.dat:50 implied
+tests10.dat:51 implied
+tests10.dat:52 implied
+tests10.dat:53 implied
+tests10.dat:54 implied
+tests11.dat:1 doctype implied
+tests11.dat:2 doctype implied
+tests11.dat:3 doctype implied
+tests11.dat:4 doctype implied
+tests11.dat:5 doctype implied
+tests11.dat:6 doctype implied
+tests11.dat:7 doctype implied
+tests11.dat:8 doctype implied
+tests11.dat:9 doctype implied
+tests11.dat:10 doctype implied
+tests11.dat:11 doctype implied
+tests11.dat:12 doctype implied
+tests11.dat:13 doctype implied
+tests12.dat:1 doctype implied tbody
+tests12.dat:2 doctype implied tbody
+tests14.dat:1 doctype implied
+tests14.dat:2 doctype implied
+tests14.dat:3 attrs
+tests14.dat:4 doctype implied
+tests14.dat:5 doctype implied
+tests14.dat:6 attrs
+tests14.dat:7 doctype implied
+tests15.dat:1 whitespace
+tests15.dat:2 whitespace
+tests15.dat:3 doctype implied
+tests15.dat:4 doctype implied
+tests15.dat:5 implied
+tests15.dat:6 doctype implied
+tests15.dat:7 doctype implied
+tests15.dat:8 doctype implied
+tests15.dat:9 doctype implied
+tests15.dat:10 doctype implied tbody
+tests15.dat:11 doctype implied
+tests15.dat:12 doctype implied tbody
+tests15.dat:13 frameset
+tests15.dat:14 doctype implied
+tests16.dat:1 doctype implied
+tests16.dat:2 doctype implied
+tests16.dat:3 doctype implied
+tests16.dat:4 doctype implied
+tests16.dat:5 doctype implied
+tests16.dat:6 doctype implied
+tests16.dat:7 doctype implied
+tests16.dat:8 doctype implied
+tests16.dat:9 doctype implied
+tests16.dat:10 doctype implied
+tests16.dat:11 doctype implied
+tests16.dat:12 doctype implied
+tests16.dat:13 doctype implied
+tests16.dat:14 doctype implied
+tests16.dat:15 doctype implied
+tests16.dat:16 doctype implied
+tests16.dat:17 doctype implied
+tests16.dat:18 doctype implied
+tests16.dat:19 doctype implied
+tests16.dat:20 doctype implied
+tests16.dat:21 doctype implied
+tests16.dat:22 doctype implied
+tests16.dat:23 doctype implied
+tests16.dat:24 doctype implied
+tests16.dat:25 doctype implied
+tests16.dat:26 doctype implied
+tests16.dat:27 doctype implied
+tests16.dat:28 doctype implied
+tests16.dat:29 doctype implied
+tests16.dat:30 doctype implied
+tests16.dat:31 doctype implied
+tests16.dat:32 doctype implied
+tests16.dat:33 doctype implied
+tests16.dat:34 doctype implied
+tests16.dat:35 doctype implied
+tests16.dat:36 doctype implied
+tests16.dat:37 doctype implied
+tests16.dat:38 doctype implied
+tests16.dat:39 doctype implied
+tests16.dat:40 doctype implied
+tests16.dat:41 doctype implied
+tests16.dat:42 doctype implied
+tests16.dat:43 doctype implied
+tests16.dat:44 doctype implied
+tests16.dat:45 doctype implied
+tests16.dat:46 doctype implied
+tests16.dat:47 doctype implied
+tests16.dat:48 doctype implied
+tests16.dat:49 doctype implied
+tests16.dat:50 doctype implied
+tests16.dat:51 doctype implied
+tests16.dat:52 doctype implied
+tests16.dat:53 doctype implied
+tests16.dat:54 doctype implied
+tests16.dat:55 doctype implied
+tests16.dat:56 doctype implied
+tests16.dat:57 doctype implied
+tests16.dat:58 doctype implied
+tests16.dat:59 doctype implied
+tests16.dat:60 doctype implied
+tests16.dat:61 doctype implied
+tests16.dat:62 doctype implied
+tests16.dat:63 doctype implied
+tests16.dat:64 doctype implied
+tests16.dat:65 doctype implied
+tests16.dat:66 doctype implied
+tests16.dat:67 doctype implied
+tests16.dat:68 doctype implied
+tests16.dat:69 doctype implied
+tests16.dat:70 doctype implied
+tests16.dat:71 doctype implied
+tests16.dat:72 doctype implied
+tests16.dat:73 doctype implied
+tests16.dat:74 doctype implied
+tests16.dat:75 doctype implied
+tests16.dat:76 doctype implied
+tests16.dat:77 doctype implied
+tests16.dat:78 doctype implied
+tests16.dat:79 doctype implied
+tests16.dat:80 doctype implied
+tests16.dat:81 doctype implied
+tests16.dat:82 doctype implied
+tests16.dat:83 doctype implied
+tests16.dat:84 scripting
+tests16.dat:85 doctype implied
+tests16.dat:86 scripting
+tests16.dat:87 doctype implied
+tests16.dat:88 scripting
+tests16.dat:89 noscript
+tests16.dat:90 doctype implied
+tests16.dat:91 doctype implied
+tests16.dat:92 doctype implied
+tests16.dat:93 doctype implied
+tests16.dat:94 doctype implied
+tests16.dat:95 doctype implied
+tests16.dat:96 doctype implied
+tests16.dat:97 doctype implied
+tests16.dat:98 doctype implied
+tests16.dat:99 doctype implied
+tests16.dat:100 implied
+tests16.dat:101 implied
+tests16.dat:102 implied
+tests16.dat:103 implied
+tests16.dat:104 implied
+tests16.dat:105 implied
+tests16.dat:106 implied
+tests16.dat:107 implied
+tests16.dat:108 implied
+tests16.dat:109 implied
+tests16.dat:110 implied
+tests16.dat:111 implied
+tests16.dat:112 implied
+tests16.dat:113 implied
+tests16.dat:114 implied
+tests16.dat:115 implied
+tests16.dat:116 implied
+tests16.dat:117 implied
+tests16.dat:118 implied
+tests16.dat:119 implied
+tests16.dat:120 implied
+tests16.dat:121 implied
+tests16.dat:122 implied
+tests16.dat:123 implied
+tests16.dat:124 implied
+tests16.dat:125 implied
+tests16.dat:126 implied
+tests16.dat:127 implied
+tests16.dat:128 implied
+tests16.dat:129 implied
+tests16.dat:130 implied
+tests16.dat:131 implied
+tests16.dat:132 implied
+tests16.dat:133 implied
+tests16.dat:134 implied
+tests16.dat:135 implied
+tests16.dat:136 implied
+tests16.dat:137 implied
+tests16.dat:138 implied
+tests16.dat:139 implied
+tests16.dat:140 implied
+tests16.dat:141 implied
+tests16.dat:142 implied
+tests16.dat:143 implied
+tests16.dat:144 implied
+tests16.dat:145 implied
+tests16.dat:146 implied
+tests16.dat:147 implied
+tests16.dat:148 implied
+tests16.dat:149 implied
+tests16.dat:150 implied
+tests16.dat:151 implied
+tests16.dat:152 implied
+tests16.dat:153 implied
+tests16.dat:154 implied
+tests16.dat:155 implied
+tests16.dat:156 implied
+tests16.dat:157 implied
+tests16.dat:158 implied
+tests16.dat:159 implied
+tests16.dat:160 implied
+tests16.dat:161 implied
+tests16.dat:162 implied
+tests16.dat:163 implied
+tests16.dat:164 implied
+tests16.dat:165 implied
+tests16.dat:166 implied
+tests16.dat:167 implied
+tests16.dat:168 implied
+tests16.dat:169 implied
+tests16.dat:170 implied
+tests16.dat:171 implied
+tests16.dat:172 implied
+tests16.dat:173 implied
+tests16.dat:174 implied
+tests16.dat:175 implied
+tests16.dat:176 implied
+tests16.dat:177 implied
+tests16.dat:178 implied
+tests16.dat:179 implied
+tests16.dat:180 implied
+tests16.dat:181 scripting
+tests16.dat:182 implied
+tests16.dat:183 scripting
+tests16.dat:184 implied
+tests16.dat:185 scripting
+tests16.dat:186 noscript
+tests16.dat:187 implied
+tests16.dat:188 implied
+tests16.dat:189 implied
+tests16.dat:190 implied
+tests16.dat:191 implied
+tests16.dat:192 implied
+tests16.dat:193 implied
+tests16.dat:194 implied
+tests16.dat:195 doctype implied
+tests16.dat:196 doctype implied tbody
+tests16.dat:197 doctype implied
+tests17.dat:1 doctype implied
+tests17.dat:2 doctype implied tbody
+tests17.dat:3 doctype implied tbody
+tests17.dat:4 doctype implied tbody
+tests17.dat:5 doctype implied tbody
+tests17.dat:6 doctype implied
+tests17.dat:7 doctype implied
+tests17.dat:8 doctype implied
+tests17.dat:9 doctype implied
+tests17.dat:10 doctype implied
+tests17.dat:11 doctype implied
+tests17.dat:12 doctype implied
+tests17.dat:13 doctype implied tbody
+tests18.dat:1 implied
+tests18.dat:2 doctype implied
+tests18.dat:3 doctype implied
+tests18.dat:4 doctype implied
+tests18.dat:5 noscript
+tests18.dat:6 doctype implied
+tests18.dat:7 doctype implied
+tests18.dat:8 doctype implied
+tests18.dat:9 doctype implied
+tests18.dat:10 doctype implied
+tests18.dat:11 doctype implied tbody
+tests18.dat:12 doctype implied
+tests18.dat:13 colgroup
+tests18.dat:14 doctype implied
+tests18.dat:15 doctype implied
+tests18.dat:16 doctype implied
+tests18.dat:17 doctype implied
+tests18.dat:18 frameset
+tests18.dat:19 frameset
+tests18.dat:20 doctype implied
+tests18.dat:21 frameset
+tests18.dat:22 doctype implied
+tests18.dat:23 doctype implied
+tests18.dat:24 doctype implied tbody
+tests18.dat:25 doctype implied tbody
+tests18.dat:26 doctype implied
+tests18.dat:27 doctype implied tbody
+tests18.dat:28 doctype implied
+tests18.dat:29 doctype implied
+tests18.dat:30 doctype implied tbody
+tests18.dat:31 frameset
+tests18.dat:32 frameset
+tests18.dat:33 frameset
+tests18.dat:34 frameset
+tests18.dat:35 doctype implied tbody
+tests18.dat:36 doctype implied tbody
+tests19.dat:1 doctype implied
+tests19.dat:2 doctype implied
+tests19.dat:3 doctype implied
+tests19.dat:4 doctype implied
+tests19.dat:5 doctype implied
+tests19.dat:6 doctype implied
+tests19.dat:7 doctype implied
+tests19.dat:8 doctype implied
+tests19.dat:9 doctype implied
+tests19.dat:10 doctype implied
+tests19.dat:11 doctype implied
+tests19.dat:12 doctype implied
+tests19.dat:13 doctype implied
+tests19.dat:14 doctype implied
+tests19.dat:15 implied
+tests19.dat:16 implied
+tests19.dat:17 implied
+tests19.dat:18 implied
+tests19.dat:19 doctype implied
+tests19.dat:20 doctype implied
+tests19.dat:21 head
+tests19.dat:22 doctype implied
+tests19.dat:23 doctype implied
+tests19.dat:24 doctype implied
+tests19.dat:25 doctype implied
+tests19.dat:26 doctype implied
+tests19.dat:27 doctype implied
+tests19.dat:28 doctype implied
+tests19.dat:29 doctype implied
+tests19.dat:30 doctype implied
+tests19.dat:31 doctype implied
+tests19.dat:32 doctype implied
+tests19.dat:33 doctype implied
+tests19.dat:34 doctype implied
+tests19.dat:35 doctype implied
+tests19.dat:36 frameset
+tests19.dat:37 attrs
+tests19.dat:38 frameset
+tests19.dat:39 frameset
+tests19.dat:40 frameset
+tests19.dat:41 frameset
+tests19.dat:42 frameset
+tests19.dat:43 frameset
+tests19.dat:44 frameset
+tests19.dat:45 doctype implied
+tests19.dat:46 frameset
+tests19.dat:47 doctype implied
+tests19.dat:48 frameset
+tests19.dat:49 frameset
+tests19.dat:50 frameset
+tests19.dat:51 frameset
+tests19.dat:52 frameset
+tests19.dat:53 doctype implied
+tests19.dat:54 doctype implied
+tests19.dat:55 doctype implied
+tests19.dat:56 doctype implied
+tests19.dat:57 doctype implied
+tests19.dat:58 doctype implied
+tests19.dat:59 doctype implied
+tests19.dat:60 doctype implied
+tests19.dat:61 doctype implied
+tests19.dat:62 doctype implied
+tests19.dat:63 doctype implied
+tests19.dat:64 frameset
+tests19.dat:65 frameset
+tests19.dat:66 doctype implied
+tests19.dat:67 doctype implied
+tests19.dat:68 doctype implied
+tests19.dat:69 doctype implied
+tests19.dat:70 doctype implied
+tests19.dat:71 doctype implied
+tests19.dat:72 doctype implied
+tests19.dat:73 doctype implied
+tests19.dat:74 doctype implied
+tests19.dat:75 doctype implied
+tests19.dat:76 doctype implied
+tests19.dat:77 frameset
+tests19.dat:78 frameset
+tests19.dat:79 frameset
+tests19.dat:80 frameset
+tests19.dat:81 frameset
+tests19.dat:82 implied
+tests19.dat:83 beforehead
+tests19.dat:84 frameset
+tests19.dat:85 doctype implied
+tests19.dat:86 doctype implied
+tests19.dat:87 endp
+tests19.dat:88 doctype implied
+tests19.dat:89 doctype implied
+tests19.dat:90 doctype implied
+tests19.dat:91 doctype implied
+tests19.dat:92 attrs
+tests19.dat:93 doctype implied
+tests19.dat:94 doctype implied
+tests19.dat:95 adoption
+tests19.dat:96 adoption
+tests19.dat:97 adoption
+tests19.dat:98 doctype implied tbody
+tests19.dat:99 adoption
+tests19.dat:100 doctype implied
+tests19.dat:101 doctype implied
+tests19.dat:102 doctype implied
+tests19.dat:103 doctype implied
+tests19.dat:104 blockend
+tests19.dat:105 blockend
+tests19.dat:106 doctype implied
+tests19.dat:107 doctype implied
+tests2.dat:1 doctype implied
+tests2.dat:2 implied
+tests2.dat:3 implied tbody
+tests2.dat:4 implied tbody
+tests2.dat:5 frameset
+tests2.dat:6 frameset
+tests2.dat:7 frameset
+tests2.dat:8 frameset
+tests2.dat:9 frameset
+tests2.dat:10 adoption
+tests2.dat:11 doctype implied
+tests2.dat:12 implied
+tests2.dat:13 implied
+tests2.dat:14 implied
+tests2.dat:15 doctype implied tbody
+tests2.dat:16 attrs
+tests2.dat:17 implied
+tests2.dat:18 doctype implied
+tests2.dat:19 doctype implied
+tests2.dat:20 implied
+tests2.dat:21 implied
+tests2.dat:22 implied
+tests2.dat:23 implied
+tests2.dat:24 implied
+tests2.dat:25 implied
+tests2.dat:26 doctype implied
+tests2.dat:27 doctype implied
+tests2.dat:28 doctype implied
+tests2.dat:29 doctype implied
+tests2.dat:30 doctype implied
+tests2.dat:31 implied
+tests2.dat:32 implied
+tests2.dat:33 doctype
+tests2.dat:34 doctype implied
+tests2.dat:35 doctype implied
+tests2.dat:36 doctype implied tbody
+tests2.dat:37 doctype implied
+tests2.dat:38 selectnest
+tests2.dat:39 doctype implied
+tests2.dat:40 doctype implied
+tests2.dat:41 doctype implied
+tests2.dat:42 doctype implied
+tests2.dat:43 doctype implied
+tests2.dat:44 doctype implied
+tests2.dat:45 beforehead
+tests2.dat:46 implied
+tests2.dat:47 doctype implied
+tests2.dat:48 doctype implied
+tests2.dat:49 doctype implied
+tests2.dat:50 beforehead
+tests2.dat:51 beforehead
+tests2.dat:52 doctype implied
+tests2.dat:53 attrs
+tests2.dat:54 attrs
+tests2.dat:55 doctype implied
+tests2.dat:56 doctype implied
+tests2.dat:57 doctype implied
+tests2.dat:58 doctype implied
+tests2.dat:59 doctype implied
+tests2.dat:60 comment
+tests2.dat:61 endp
+tests2.dat:62 doctype implied
+tests2.dat:63 doctype implied
+tests20.dat:1 doctype implied
+tests20.dat:2 doctype implied
+tests20.dat:3 doctype implied
+tests20.dat:4 doctype implied
+tests20.dat:5 doctype implied
+tests20.dat:6 doctype implied
+tests20.dat:7 doctype implied
+tests20.dat:8 doctype implied
+tests20.dat:9 doctype implied
+tests20.dat:10 doctype implied
+tests20.dat:11 doctype implied
+tests20.dat:12 doctype implied
+tests20.dat:13 doctype implied
+tests20.dat:14 doctype implied
+tests20.dat:15 doctype implied
+tests20.dat:16 doctype implied
+tests20.dat:17 doctype implied
+tests20.dat:18 doctype implied
+tests20.dat:19 doctype implied
+tests20.dat:20 doctype implied
+tests20.dat:21 doctype implied
+tests20.dat:22 doctype implied
+tests20.dat:23 doctype implied
+tests20.dat:24 doctype implied
+tests20.dat:25 doctype implied
+tests20.dat:26 doctype implied
+tests20.dat:27 doctype implied
+tests20.dat:28 doctype implied
+tests20.dat:29 doctype implied
+tests20.dat:30 doctype implied
+tests20.dat:31 doctype implied
+tests20.dat:32 doctype implied
+tests20.dat:33 doctype implied
+tests20.dat:34 doctype implied
+tests20.dat:35 doctype implied
+tests20.dat:36 doctype implied
+tests20.dat:37 doctype implied
+tests20.dat:38 doctype implied
+tests20.dat:39 endp
+tests20.dat:40 blockend
+tests20.dat:41 blockend
+tests20.dat:42 quirks
+tests20.dat:43 doctype implied
+tests20.dat:44 doctype implied
+tests20.dat:45 doctype implied
+tests20.dat:46 form
+tests20.dat:47 form
+tests20.dat:48 form
+tests20.dat:49 doctype implied
+tests20.dat:50 doctype implied
+tests20.dat:51 implied
+tests20.dat:52 implied
+tests20.dat:53 implied
+tests20.dat:54 implied
+tests20.dat:55 implied
+tests20.dat:56 implied
+tests20.dat:57 implied
+tests20.dat:58 implied
+tests20.dat:59 implied
+tests20.dat:60 implied
+tests20.dat:61 implied
+tests20.dat:62 implied
+tests20.dat:63 implied
+tests20.dat:64 implied
+tests21.dat:1 implied
+tests21.dat:2 implied
+tests21.dat:3 implied
+tests21.dat:4 implied
+tests21.dat:5 implied
+tests21.dat:6 implied
+tests21.dat:7 implied
+tests21.dat:8 implied
+tests21.dat:9 implied
+tests21.dat:10 implied
+tests21.dat:11 doctype implied
+tests21.dat:12 doctype implied
+tests21.dat:13 doctype implied
+tests21.dat:14 implied
+tests21.dat:15 implied
+tests21.dat:16 implied
+tests21.dat:17 implied
+tests21.dat:18 implied
+tests21.dat:19 implied
+tests21.dat:20 implied
+tests21.dat:21 implied
+tests21.dat:22 implied
+tests21.dat:23 implied
+tests22.dat:1 adoption
+tests22.dat:2 adoption
+tests22.dat:3 adoption
+tests22.dat:4 adoption
+tests22.dat:5 adoption
+tests23.dat:1 noahsark
+tests23.dat:2 noahsark
+tests23.dat:3 noahsark
+tests23.dat:4 implied
+tests23.dat:5 implied
+tests24.dat:1 doctype implied
+tests24.dat:2 doctype implied
+tests24.dat:3 doctype implied
+tests24.dat:4 doctype implied
+tests24.dat:5 doctype implied
+tests24.dat:6 doctype implied
+tests24.dat:7 doctype implied
+tests24.dat:8 doctype implied
+tests25.dat:1 doctype implied
+tests25.dat:2 doctype implied
+tests25.dat:3 doctype implied
+tests25.dat:4 doctype implied
+tests25.dat:5 doctype implied
+tests25.dat:6 doctype implied
+tests25.dat:7 doctype implied
+tests25.dat:8 doctype implied
+tests25.dat:9 doctype implied
+tests25.dat:10 frameset
+tests25.dat:11 doctype implied
+tests25.dat:12 doctype implied
+tests25.dat:13 doctype implied
+tests25.dat:14 doctype implied
+tests25.dat:15 doctype implied
+tests25.dat:16 implied
+tests25.dat:17 doctype implied
+tests25.dat:18 doctype implied
+tests25.dat:19 doctype implied
+tests25.dat:20 doctype implied
+tests25.dat:21 doctype implied
+tests25.dat:22 doctype implied
+tests25.dat:23 doctype implied
+tests25.dat:24 doctype implied
+tests25.dat:25 doctype implied
+tests25.dat:26 doctype implied
+tests26.dat:1 doctype implied
+tests26.dat:2 doctype implied
+tests26.dat:3 doctype implied
+tests26.dat:4 doctype implied tbody
+tests26.dat:5 adoption
+tests26.dat:6 doctype implied
+tests26.dat:7 doctype implied
+tests26.dat:8 doctype implied
+tests26.dat:9 doctype implied
+tests26.dat:10 whitespace
+tests26.dat:11 doctype implied
+tests26.dat:12 doctype implied tbody
+tests26.dat:13 doctype implied
+tests26.dat:14 doctype implied tbody
+tests26.dat:15 doctype implied
+tests26.dat:16 implied
+tests26.dat:17 endp
+tests26.dat:18 implied
+tests26.dat:19 endp
+tests26.dat:20 implied
+tests3.dat:1 implied
+tests3.dat:2 implied
+tests3.dat:3 head
+tests3.dat:4 implied
+tests3.dat:5 doctype
+tests3.dat:6 doctype
+tests3.dat:7 doctype
+tests3.dat:8 doctype
+tests3.dat:9 doctype
+tests3.dat:10 doctype
+tests3.dat:11 doctype
+tests3.dat:12 doctype implied
+tests3.dat:13 doctype implied
+tests3.dat:14 doctype implied
+tests3.dat:15 implied
+tests3.dat:16 implied
+tests3.dat:17 doctype implied
+tests3.dat:18 doctype implied
+tests3.dat:19 doctype implied
+tests3.dat:20 doctype
+tests3.dat:21 doctype implied
+tests3.dat:22 doctype implied
+tests3.dat:23 doctype implied
+tests3.dat:24 quirks
+tests4.dat:3 fragment
+tests4.dat:4 fragment
+tests4.dat:5 fragment
+tests4.dat:6 implied
+tests4.dat:8 fragment
+tests4.dat:9 fragment
+tests5.dat:1 implied
+tests5.dat:2 implied
+tests5.dat:3 implied
+tests5.dat:4 implied
+tests5.dat:5 implied
+tests5.dat:6 implied
+tests5.dat:7 implied
+tests5.dat:8 implied
+tests5.dat:9 implied
+tests5.dat:10 implied
+tests5.dat:11 implied
+tests5.dat:12 implied
+tests5.dat:13 implied
+tests5.dat:14 implied
+tests5.dat:15 implied
+tests5.dat:16 scripting
+tests5.dat:17 implied
+tests6.dat:1 doctype implied
+tests6.dat:2 doctype implied
+tests6.dat:3 doctype implied
+tests6.dat:4 doctype implied
+tests6.dat:5 doctype implied
+tests6.dat:6 implied
+tests6.dat:7 implied
+tests6.dat:8 frameset
+tests6.dat:9 frameset
+tests6.dat:10 frameset
+tests6.dat:11 frameset
+tests6.dat:12 frameset
+tests6.dat:13 form
+tests6.dat:14 implied
+tests6.dat:15 implied tbody
+tests6.dat:16 implied tbody
+tests6.dat:17 implied
+tests6.dat:19 implied
+tests6.dat:20 implied
+tests6.dat:22 implied
+tests6.dat:23 implied
+tests6.dat:24 implied tbody
+tests6.dat:26 colgroup
+tests6.dat:27 fragment
+tests6.dat:28 implied
+tests6.dat:29 frameset
+tests6.dat:31 frameset
+tests6.dat:33 implied tbody
+tests6.dat:34 fragment
+tests6.dat:35 fragment
+tests6.dat:36 implied tbody
+tests6.dat:37 fragment
+tests6.dat:38 implied
+tests6.dat:39 fragment
+tests6.dat:40 implied
+tests6.dat:41 implied
+tests6.dat:42 implied
+tests6.dat:43 implied
+tests6.dat:44 fragment
+tests6.dat:45 implied
+tests6.dat:46 frameset
+tests6.dat:47 doctype implied
+tests6.dat:48 frameset
+tests6.dat:49 frameset
+tests6.dat:50 frameset
+tests6.dat:51 frameset
+tests6.dat:52 frameset
+tests7.dat:1 doctype implied
+tests7.dat:2 doctype implied
+tests7.dat:3 doctype implied
+tests7.dat:4 doctype implied
+tests7.dat:5 doctype implied
+tests7.dat:6 doctype implied
+tests7.dat:7 doctype implied
+tests7.dat:8 doctype implied
+tests7.dat:9 doctype implied tbody
+tests7.dat:10 beforehead
+tests7.dat:11 beforehead
+tests7.dat:12 doctype implied
+tests7.dat:13 doctype implied
+tests7.dat:14 doctype implied
+tests7.dat:15 doctype implied
+tests7.dat:16 doctype implied
+tests7.dat:17 selectnest
+tests7.dat:18 selectnest
+tests7.dat:19 doctype implied
+tests7.dat:20 doctype implied
+tests7.dat:21 doctype implied
+tests7.dat:22 doctype implied
+tests7.dat:23 doctype implied
+tests7.dat:24 doctype implied tbody
+tests7.dat:25 doctype implied
+tests7.dat:26 doctype implied
+tests7.dat:27 doctype implied
+tests7.dat:28 implied
+tests7.dat:29 implied
+tests7.dat:30 implied tbody
+tests7.dat:31 implied tbody
+tests7.dat:32 implied tbody
+tests7.dat:33 implied tbody
+tests7.dat:34 implied
+tests8.dat:1 implied
+tests8.dat:2 implied
+tests8.dat:3 implied
+tests8.dat:4 implied
+tests8.dat:5 implied
+tests8.dat:6 implied
+tests8.dat:7 implied
+tests8.dat:8 implied
+tests8.dat:9 adoption
+tests8.dat:10 adoption
+tests9.dat:1 doctype implied
+tests9.dat:2 doctype implied
+tests9.dat:3 doctype implied
+tests9.dat:4 doctype implied
+tests9.dat:5 doctype implied
+tests9.dat:6 doctype implied
+tests9.dat:7 doctype implied
+tests9.dat:8 doctype implied
+tests9.dat:9 doctype implied
+tests9.dat:10 doctype implied
+tests9.dat:11 doctype implied
+tests9.dat:12 doctype implied
+tests9.dat:13 doctype implied
+tests9.dat:14 doctype implied
+tests9.dat:15 doctype implied
+tests9.dat:16 doctype implied
+tests9.dat:17 colgroup
+tests9.dat:18 doctype implied tbody
+tests9.dat:19 doctype implied
+tests9.dat:20 doctype implied
+tests9.dat:21 doctype implied
+tests9.dat:22 frameset
+tests9.dat:23 frameset
+tests9.dat:24 doctype implied
+tests9.dat:25 doctype implied
+tests9.dat:26 doctype implied
+tests9.dat:27 doctype implied
+tests_innerHTML_1.dat:1 implied
+tests_innerHTML_1.dat:2 implied
+tests_innerHTML_1.dat:3 implied
+tests_innerHTML_1.dat:4 implied
+tests_innerHTML_1.dat:8 fragment
+tests_innerHTML_1.dat:9 fragment
+tests_innerHTML_1.dat:10 fragment
+tests_innerHTML_1.dat:12 fragment
+tests_innerHTML_1.dat:13 fragment
+tests_innerHTML_1.dat:14 fragment
+tests_innerHTML_1.dat:15 fragment
+tests_innerHTML_1.dat:16 fragment
+tests_innerHTML_1.dat:17 fragment
+tests_innerHTML_1.dat:18 fragment
+tests_innerHTML_1.dat:19 fragment
+tests_innerHTML_1.dat:36 fragment
+tests_innerHTML_1.dat:37 fragment
+tests_innerHTML_1.dat:45 fragment
+tests_innerHTML_1.dat:46 fragment
+tests_innerHTML_1.dat:47 fragment
+tests_innerHTML_1.dat:48 fragment
+tests_innerHTML_1.dat:49 fragment
+tests_innerHTML_1.dat:50 fragment
+tests_innerHTML_1.dat:51 fragment
+tests_innerHTML_1.dat:52 fragment
+tests_innerHTML_1.dat:53 fragment
+tests_innerHTML_1.dat:54 fragment
+tests_innerHTML_1.dat:55 fragment
+tests_innerHTML_1.dat:56 fragment
+tests_innerHTML_1.dat:57 fragment
+tests_innerHTML_1.dat:58 fragment
+tests_innerHTML_1.dat:74 tbody
+tests_innerHTML_1.dat:76 fragment
+tests_innerHTML_1.dat:79 implied
+tests_innerHTML_1.dat:81 implied
+tricky01.dat:1 adoption
+tricky01.dat:2 adoption
+tricky01.dat:3 adoption
+tricky01.dat:4 whitespace
+tricky01.dat:5 adoption
+tricky01.dat:6 implied tbody
+tricky01.dat:7 implied tbody
+tricky01.dat:8 adoption
+tricky01.dat:9 adoption
+void-in-phrasing.dat:1 doctype implied
+void-in-phrasing.dat:2 doctype implied
+void-in-phrasing.dat:3 doctype implied
+void-in-phrasing.dat:4 doctype implied
+void-in-phrasing.dat:5 doctype implied
+void-in-phrasing.dat:6 doctype implied
+void-in-phrasing.dat:7 doctype implied
+void-in-phrasing.dat:8 doctype implied
+void-in-phrasing.dat:9 doctype implied
+void-in-phrasing.dat:10 doctype implied
+void-in-phrasing.dat:11 doctype implied
+void-in-phrasing.dat:12 doctype implied
+void-in-phrasing.dat:13 doctype implied
+webkit01.dat:1 implied
+webkit01.dat:2 implied
+webkit01.dat:3 implied
+webkit01.dat:4 implied
+webkit01.dat:5 implied
+webkit01.dat:6 implied
+webkit01.dat:7 implied
+webkit01.dat:8 implied
+webkit01.dat:9 implied
+webkit01.dat:10 implied
+webkit01.dat:11 implied
+webkit01.dat:12 implied
+webkit01.dat:13 implied
+webkit01.dat:14 implied
+webkit01.dat:15 implied
+webkit01.dat:16 implied
+webkit01.dat:17 attrs
+webkit01.dat:18 implied
+webkit01.dat:19 implied
+webkit01.dat:20 implied
+webkit01.dat:21 implied
+webkit01.dat:22 implied
+webkit01.dat:23 implied
+webkit01.dat:24 implied
+webkit01.dat:25 implied
+webkit01.dat:26 implied
+webkit01.dat:27 implied
+webkit01.dat:28 implied
+webkit01.dat:29 implied
+webkit01.dat:30 implied
+webkit01.dat:31 frameset
+webkit01.dat:32 selectnest
+webkit01.dat:33 implied
+webkit01.dat:34 implied
+webkit01.dat:35 implied
+webkit01.dat:36 head
+webkit01.dat:37 colgroup
+webkit01.dat:38 colgroup
+webkit01.dat:39 adoption
+webkit01.dat:40 adoption
+webkit01.dat:41 adoption
+webkit01.dat:42 implied
+webkit01.dat:43 implied
+webkit01.dat:44 implied
+webkit01.dat:45 implied
+webkit01.dat:46 implied
+webkit01.dat:47 implied
+webkit01.dat:48 implied tbody
+webkit01.dat:49 implied
+webkit01.dat:50 implied
+webkit01.dat:51 frameset
+webkit01.dat:52 doctype implied
+webkit02.dat:1 implied
+webkit02.dat:2 scripting
+webkit02.dat:3 implied
+webkit02.dat:4 implied
+webkit02.dat:5 implied
+webkit02.dat:6 sections
+webkit02.dat:7 implied tbody
+webkit02.dat:8 implied tbody
+webkit02.dat:9 implied
+webkit02.dat:10 implied
+webkit02.dat:11 implied
+webkit02.dat:12 fragment
+webkit02.dat:13 adoption
+webkit02.dat:14 adoption
+webkit02.dat:15 adoption
+webkit02.dat:16 adoption
+webkit02.dat:17 fragment
+webkit02.dat:18 fragment
+webkit02.dat:20 implied
+webkit02.dat:21 implied
+webkit02.dat:22 implied
+webkit02.dat:23 implied
+webkit02.dat:24 implied
+webkit02.dat:25 implied
+webkit02.dat:26 implied
+webkit02.dat:27 selectnest
+webkit02.dat:28 selectnest
+webkit02.dat:29 selectnest
+webkit02.dat:30 selectnest
+webkit02.dat:31 implied tbody
+webkit02.dat:32 selectnest
+webkit02.dat:33 selectnest
+webkit02.dat:34 selectnest
+webkit02.dat:35 selectnest
+webkit02.dat:36 implied
+webkit02.dat:37 implied
+webkit02.dat:38 implied
+webkit02.dat:39 implied
+webkit02.dat:40 implied
+webkit02.dat:41 selectnest
+webkit02.dat:42 selectnest
+webkit02.dat:43 implied
+webkit02.dat:44 selectnest
+webkit02.dat:45 select
+webkit02.dat:46 select
+webkit02.dat:47 select
+webkit02.dat:48 select
+webkit02.dat:49 implied

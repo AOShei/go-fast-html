@@ -85,6 +85,35 @@ func TestTree(t *testing.T) {
 	}
 }
 
+// TestTreeStandard checks rules of the standard the html5lib
+// tree-construction tests found the builder not following: each case
+// is the test named (file:number), or one after it, the tree written
+// in render's form.
+func TestTreeStandard(t *testing.T) {
+	for _, c := range []struct{ test, in, want string }{
+		// Ruby: an annotation closes the base or annotation before it.
+		{"after tests19.dat:15", "<ruby>a<rb>b<rt>c</ruby>", `<ruby>"a"<rb>"b"</rb><rt>"c"</rt></ruby>`},
+		{"tests19.dat:18", "<ruby>a<rtc>b<rt>c<rb>d</ruby>", `<ruby>"a"<rtc>"b"<rt>"c"</rt></rtc><rb>"d"</rb></ruby>`},
+		// Text in a table goes in front of it inside the formatting
+		// elements a block closed, reopened there.
+		{"tests7.dat:31", "<table><b><tr><td>aaa</td></tr>bbb</table>ccc", `<b></b><b>"bbb"</b><table><tr><td>"aaa"</td></tr></table><b>"ccc"</b>`},
+		// Only type=hidden, exactly, keeps an input in a table.
+		{"after tests7.dat:23", "<table><input type=' hidden'><input type=hidDEN></table>", `<input></input><table><input></input></table>`},
+		// Foreign content in a table goes in front of it; an
+		// integration point does not bound the table's scope.
+		{"after tests10.dat:7", "<table><svg><g>x</g></svg><tr><td>a</table>", `<svg><g>"x"</g></svg><table><tr><td>"a"</td></tr></table>`},
+		{"after tables01.dat:17", "<table><tr><td><svg><desc><td>b</desc></svg></table>", `<table><tr><td><svg><desc></desc></svg></td><td>"b"</td></tr></table>`},
+		// </br> ends the foreign content it stands in.
+		{"after tests26.dat:18", "<svg></br>x", `<svg></svg><br></br>"x"`},
+		// The elements of the head reopen no formatting element.
+		{"after tests19.dat:102", "<p><b>x</p><basefont><bgsound>y", `<p><b>"x"</b></p><basefont></basefont><bgsound></bgsound><b>"y"</b>`},
+	} {
+		if got := tree(t, c.in); got != c.want {
+			t.Errorf("%s %q:\n got %s\nwant %s", c.test, c.in, got, c.want)
+		}
+	}
+}
+
 func TestDepthLimit(t *testing.T) {
 	src := strings.Repeat("<div>", 10000) + "<span hidden>secret</span>" + strings.Repeat("</div>", 10000) + "after"
 	d, err := Parse(context.Background(), []byte(src), Options{})

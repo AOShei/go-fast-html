@@ -463,9 +463,6 @@ func (p *parser) finalize(b *block) {
 			// so that a blank line before it still makes a list loose.
 			b.kind = kRefdefs
 		} else {
-			p.table(b)
-		}
-		if b.kind == kTable {
 			// The lines left after the definitions taken from the front.
 			n := strings.Count(strings.TrimRight(b.content, "\n"), "\n") + 1
 			if len(b.lineAt) >= n {
@@ -473,7 +470,9 @@ func (p *parser) finalize(b *block) {
 			} else {
 				b.lineAt = nil
 			}
-		} else {
+			p.table(b)
+		}
+		if b.kind != kTable {
 			b.lineAt = nil
 		}
 	case kCode:

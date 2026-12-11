@@ -339,23 +339,68 @@ func startIndented(p *parser, c *block) int {
 	return 2
 }
 
-// table makes a paragraph whose first line is a header row and second a
-// GFM delimiter row a table.
-func (p *parser) table(b *block) {
-	lines := strings.Split(strings.TrimRight(b.content, "\n"), "\n")
-	if len(lines) < 2 || !strings.Contains(lines[0], "|") && !strings.Contains(lines[1], "|") {
-		return
+// tableHead reports whether line is a GFM table's header row and next
+// its delimiter row.
+func tableHead(line, next string) bool {
+	if !strings.Contains(line, "|") && !strings.Contains(next, "|") {
+		return false
 	}
-	head, delims := cells(lines[0]), cells(lines[1])
+	head, delims := cells(line), cells(next)
 	if len(head) != len(delims) {
-		return
+		return false
 	}
 	for _, d := range delims {
 		d = strings.TrimSuffix(strings.TrimPrefix(d, ":"), ":")
 		if d == "" || run(d, '-') != len(d) {
-			return
+			return false
 		}
 	}
+	return true
+}
+
+// table makes a paragraph that has a header row followed by a GFM
+// delimiter row a table. Where the header row is not the paragraph's
+// first line, the lines before it stay a paragraph, which the table
+// follows, as GFM (cmark-gfm) reads a table that interrupts a paragraph;
+// it returns that table, else nil. lineAt must hold the place of each
+// line of the paragraph's content.
+func (p *parser) table(b *block) *block {
+	lines := strings.Split(strings.TrimRight(b.content, "\n"), "\n")
+	at := -1
+	for i := 1; i < len(lines); i++ {
+		if tableHead(lines[i-1], lines[i]) {
+			at = i - 1
+			break
+		}
+	}
+	if at < 0 {
+		return nil
+	}
+	if at > 0 {
+		if len(b.lineAt) != len(lines) {
+			return nil // where the table begins is not known
+		}
+		// The paragraph's lines are consecutive and end at endLine.
+		first := b.endLine - (len(lines) - 1 - at)
+		t := &block{kind: kPara, parent: b.parent, depth: b.depth, start: b.lineAt[at][0], end: b.end,
+			startLine: first, endLine: b.endLine,
+			content: strings.Join(lines[at:], "\n") + "\n", lineAt: b.lineAt[at:]}
+		b.content = strings.Join(lines[:at], "\n") + "\n"
+		b.end = b.lineAt[at-1][1]
+		b.endLine = first - 1
+		b.lineAt = b.lineAt[:at]
+		if par := b.parent; par != nil {
+			for i, c := range par.children {
+				if c == b {
+					par.children = append(par.children[:i+1], append([]*block{t}, par.children[i+1:]...)...)
+					break
+				}
+			}
+		}
+		p.table(t)
+		return t
+	}
+	head := cells(lines[0])
 	b.kind = kTable
 	b.rows = append(b.rows, head)
 	// A short row is not padded here: padding a narrow row to a wide
@@ -365,6 +410,7 @@ func (p *parser) table(b *block) {
 		row := cells(l)
 		b.rows = append(b.rows, row[:min(len(row), len(head))])
 	}
+	return nil
 }
 
 // cells splits a table row at the pipes that are not escaped.

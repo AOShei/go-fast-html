@@ -14,25 +14,28 @@ import (
 
 	"github.com/go-fast-docs/go-fast-core/entity"
 	"github.com/go-fast-docs/go-fast-html/internal/md"
+	"github.com/go-fast-docs/go-fast-html/internal/specdata"
 )
 
 // TestCommonMarkSpec renders the examples of the CommonMark spec with the
 // Markdown parser and compares the HTML with the spec's, normalized as
 // the reference test runner (normalize.py) normalizes it. The spec is
 // CC-BY-SA 4.0 and is not in this repository: the test reads it from
-// $GOFASTHTML_COMMONMARK_SPEC, by default ../.testdata/commonmark-0.31.2-spec.json,
-// and is skipped without it.
+// $GOFASTHTML_COMMONMARK_SPEC if set, else from the spec data
+// (testdata/spec-data.tsv, fetched by testdata/fetch-spec-data.sh), and
+// is skipped without it.
 //
 // Examples known to fail are in commonMarkFailing with the reason; the
 // test fails when one of them passes (remove it) or another fails.
 func TestCommonMarkSpec(t *testing.T) {
-	path := os.Getenv("GOFASTHTML_COMMONMARK_SPEC")
-	if path == "" {
-		path = "../.testdata/commonmark-0.31.2-spec.json"
-	}
-	raw, err := os.ReadFile(path)
-	if err != nil {
-		t.Skipf("CommonMark spec not found: %v", err)
+	var raw []byte
+	if path := os.Getenv("GOFASTHTML_COMMONMARK_SPEC"); path != "" {
+		var err error
+		if raw, err = os.ReadFile(path); err != nil {
+			t.Fatalf("CommonMark spec: %v", err)
+		}
+	} else {
+		raw = specdata.Read(t, "commonmark/spec.json")
 	}
 	var examples []struct {
 		Markdown, HTML, Section string
