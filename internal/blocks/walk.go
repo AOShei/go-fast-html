@@ -6,8 +6,10 @@
 package blocks
 
 import (
+	"cmp"
 	"context"
 	"net/url"
+	"slices"
 	"strings"
 	"unicode/utf8"
 	"unsafe"
@@ -15,6 +17,7 @@ import (
 	"github.com/go-fast-docs/go-fast-core"
 	"github.com/go-fast-docs/go-fast-core/blocktext"
 	"github.com/go-fast-docs/go-fast-html/internal/dom"
+	"github.com/go-fast-docs/go-fast-html/internal/md"
 )
 
 // Config says what to produce.
@@ -46,6 +49,10 @@ type Config struct {
 	// alone.
 	Path string
 	Link func(ref string) string
+	// Values are attribute values the page gives apart, each where its
+	// value starts in the page (md.HTML.Values): the reader of the
+	// attribute there reads Value.
+	Values []md.Value
 	// MaxDepth bounds element nesting, counted through iframe srcdoc
 	// documents into the page; zero means dom.DefaultMaxDepth.
 	MaxDepth int
@@ -263,6 +270,9 @@ func Walk(ctx context.Context, root *dom.Node, cfg Config) (*Result, error) {
 		w.res.Blocks = make([]gofastcore.Block, 0, min(max(root.LastChild.End/1024, 8), 8192))
 	}
 	w.buf = w.newBuf()
+	if len(cfg.Values) > 0 {
+		setValues(root, cfg.Values)
+	}
 	w.children(root)
 	if err := ctx.Err(); err != nil {
 		return nil, err
@@ -270,6 +280,35 @@ func Walk(ctx context.Context, root *dom.Node, cfg Config) (*Result, error) {
 	w.flush()
 	w.placeNotes()
 	return w.res, nil
+}
+
+// setValues gives the attributes in the tree at root whose values start
+// where one of values is (sorted by At) that value. The tree shares no
+// memory with them: an attribute's value is replaced, not written into.
+func setValues(root *dom.Node, values []md.Value) {
+	for n := root; n != nil; {
+		for i := range n.Attrs {
+			a := &n.Attrs[i]
+			at := a.ValStart
+			j, ok := slices.BinarySearchFunc(values, at, func(v md.Value, at int) int { return cmp.Compare(v.At, at) })
+			if ok && a.ValEnd == at+1 {
+				a.Value = values[j].Value
+			}
+		}
+		switch {
+		case n.FirstChild != nil:
+			n = n.FirstChild
+		default:
+			for n != root && n.Next == nil {
+				n = n.Parent
+			}
+			if n == root {
+				n = nil
+			} else {
+				n = n.Next
+			}
+		}
+	}
 }
 
 func (w *walker) children(n *dom.Node) {
@@ -618,6 +657,11 @@ func (w *walker) inline(n *dom.Node, style gofastcore.Style) {
 		w.link = href
 		defer func() { w.link = outer }()
 	}
+	// A style the elements around n already give its text is not given
+	// again: <b><b>x</b></b> is one span, not one an element, which a
+	// page nested deep would make as many as the elements times the
+	// text.
+	style &^= b.style
 	if !w.cfg.Spans || style == 0 && href == "" && anchor == "" {
 		w.children(n)
 		b.cover(n.Start, n.End)
@@ -628,6 +672,9 @@ func (w *walker) inline(n *dom.Node, style gofastcore.Style) {
 	var styled, linked blocktext.Span
 	if style != 0 {
 		styled = b.t.Open(gofastcore.Span{Style: style})
+		outer := b.style
+		b.style |= style
+		defer func() { b.style = outer }()
 	}
 	if href != "" {
 		linked = b.t.Open(gofastcore.Span{Href: href})
@@ -711,9 +758,11 @@ func (w *walker) emit(b gofastcore.Block) {
 	if w.stop {
 		return
 	}
+	// A span costs what a table cell does: a page decides how many
+	// there are as freely as how long its text is.
 	cost := gofastcore.BlockCost + len(b.Text) + len(b.Marker)
 	for _, s := range b.Spans {
-		cost += len(s.Href)
+		cost += gofastcore.CellCost + len(s.Href)
 	}
 	if b.Image != nil {
 		cost += len(b.Image.ID) + len(b.Image.Href) + len(b.Image.Data)
@@ -1211,32 +1260,59 @@ func (w *walker) comment(n *dom.Node) {
 		Loc:   w.loc(n.Start, n.End, "")})
 }
 
-// choices emits the options of a select as a note of type choices.
+// choices emits the options of a select as a note of type choices. An
+// option at the depth limit keeps nothing inside, and what it holds
+// follows it (dom.Parse): text and elements beside it, up to the next
+// option or optgroup, are its text.
 func (w *walker) choices(n *dom.Node) {
 	var lines []string
+	option := func(c *dom.Node, text []byte) {
+		t, ctl := cleanProse(string(text), true)
+		if t == "" {
+			label, _ := c.Attr("label")
+			t, ctl = cleanProse(label, true)
+		}
+		if t != "" {
+			lines = append(lines, t)
+			w.res.Controls += ctl
+		}
+	}
+	var limited *dom.Node // an option at the limit, while what follows it is its text
+	var beside []byte
+	flush := func() {
+		if limited != nil {
+			option(limited, beside)
+			limited, beside = nil, nil
+		}
+	}
 	var walk func(*dom.Node)
 	walk = func(p *dom.Node) {
 		for c := p.FirstChild; c != nil; c = c.Next {
+			if c.Type == dom.TextNode && limited != nil {
+				beside = append(beside, c.Text...)
+			}
 			if c.Type != dom.ElementNode {
 				continue
 			}
 			w.activeAttrs(c)
+			if limited != nil && c.Name != "option" && c.Name != "optgroup" {
+				beside = append(beside, textOf(c)...)
+				continue
+			}
+			flush()
 			if c.Name == "option" {
-				t, ctl := cleanProse(string(textOf(c)), true)
-				if t == "" {
-					label, _ := c.Attr("label")
-					t, ctl = cleanProse(label, true)
+				if w.atLimit(c) {
+					limited, beside = c, textOf(c)
+					continue
 				}
-				if t != "" {
-					lines = append(lines, t)
-					w.res.Controls += ctl
-				}
+				option(c, textOf(c))
 				continue
 			}
 			walk(c)
 		}
 	}
 	walk(n)
+	flush()
 	if len(lines) == 0 {
 		return
 	}

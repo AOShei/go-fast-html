@@ -659,6 +659,9 @@ type pageConfig struct {
 	// xhtml reads self-closing tags as XML does (EPUB content, MHTML's
 	// XHTML parts, the xhtml format).
 	xhtml bool
+	// values are the attribute values the HTML a Markdown text became
+	// gives apart (md.HTML.Values).
+	values []md.Value
 	// image resolves an image address, as for EPUB, where images are in
 	// the archive.
 	image    func(src string) (blocks.ImageRef, bool)
@@ -790,6 +793,7 @@ func (e *Extractor) page(ctx context.Context, src []byte, format string, pc page
 		page = h.B
 		source = func(i int) int64 { return m.Source(h.Source(i)) }
 		mdReplaced = h.Replaced
+		pc.values = h.Values
 	}
 
 	var fmBlock []gofastcore.Block
@@ -844,7 +848,7 @@ func (e *Extractor) walk(ctx context.Context, page []byte, source func(int) int6
 	defer tree.Release()
 	res, err := blocks.Walk(ctx, tree.Root, blocks.Config{
 		Spans: opts.Spans, Images: opts.Images, Budget: pc.text, Decode: pc.decode, Source: source, Image: pc.image, Internal: pc.internal, Path: pc.path, Link: pc.link,
-		PageTargets: pc.pageTargets, PageStart: pc.pageStart, MaxDepth: e.MaxDepth,
+		PageTargets: pc.pageTargets, PageStart: pc.pageStart, MaxDepth: e.MaxDepth, Values: pc.values,
 	})
 	if err != nil {
 		return walked{}, err

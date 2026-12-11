@@ -14,8 +14,28 @@ func render(t *testing.T, src string) string {
 		t.Fatal(err)
 	}
 	h := d.Render(math.MaxInt)
-	// Compare without the line breaks between blocks.
-	return strings.ReplaceAll(string(h.B), "\n", "")
+	// Compare without the line breaks between blocks, with the values
+	// given apart written in.
+	return strings.ReplaceAll(string(expand(t, h)), "\n", "")
+}
+
+// expand returns the HTML of h with its Values written in, escaped, as
+// the HTML written in full has them.
+func expand(t *testing.T, h *HTML) []byte {
+	t.Helper()
+	var out []byte
+	last := 0
+	for _, v := range h.Values {
+		if v.At < last || v.At+len(valueMark) > len(h.B) || string(h.B[v.At:v.At+len(valueMark)]) != valueMark {
+			t.Fatalf("value %+v not at a mark in %q", v, h.B)
+		}
+		out = append(out, h.B[last:v.At]...)
+		r := &renderer{o: &HTML{}}
+		r.esc(v.Value, true)
+		out = append(out, r.o.B...)
+		last = v.At + len(valueMark)
+	}
+	return append(out, h.B[last:]...)
 }
 
 // Cases from the CommonMark 0.31 spec and GFM, rendered without line
@@ -177,6 +197,8 @@ func FuzzMarkdown(f *testing.F) {
 			_ = prev
 			prev = m
 		}
+		// The values given apart are in order, each at its mark.
+		expand(t, h)
 	})
 }
 
