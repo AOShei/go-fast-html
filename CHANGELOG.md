@@ -2,6 +2,42 @@
 
 ## Unreleased
 
+- **The tree builder follows the standard in seven more places the html5lib tests found, which changes the text of some pages and documents: the browser's text in each case, as a reference HTML5 parser gives it** (README, Tree). Each fix moves its html5lib tests out of `internal/dom/testdata/html5lib-known.txt`: 445 trees differ in more than the checked codes, where 530 did.
+  - The end tag of a block (`div`, `ul`, `ol`, `blockquote`, `address`, `center`, `section`, `button` and the others of the standard's list, and `applet`, `marquee`, `object`) closes everything open inside it, as the standard's implied end tags do; it closed only the formatting elements, so `<div><p>a</div>b` kept `b` in the paragraph, and `</ul>` left an open `li` or `p` around what followed, which nested the next list a level deeper.
+  - `</p>` with no paragraph open is an empty paragraph, a break between what comes before and after it, as browsers show it; it was ignored, which ran two paragraphs' text together. Before the body begins it is still ignored.
+  - The form element pointer: a `form` inside a form is ignored, a `form` in a table is an empty element there, and `</form>` closes only the form.
+  - In a `select`, a `select`, `input` or `textarea` closes it, an `option` or `optgroup` closes the one before it as the standard's implied end tags do, and `hr` closes an open `option` or `optgroup`; a table tag closes a `select` in a table. A column group holds only columns: other content closes it, and a `col` outside one is in one the table implies.
+  - White space before the head and the body begin (where only the DOCTYPE, comments and an `html` tag came before) is not text of the document: the first block of a document that begins with white space before its first element (an XML document read as HTML, after `<?xml ...?>`) is located from its text, not from that white space.
+  - Formatting elements are equal, for the Noah's Ark clause (at most three equal ones are reopened), when they have the same name and attributes, in any order; their attributes were compared with where they stand in the source, so none were equal and up to 64 were reopened: an element repeated after every block (`<code .../>` in a CDA document) gave the same span many times over, and could raise `limit.exceeded`.
+  - A comment still open at the end of the input leaves out the dashes (and `!`) that began its end (`<!--x--` is the comment `x`), in the lexer.
+  - Tests: `TestTreeStandard` (cases from the html5lib tests, each failing without its fix but one that checks that `</p>` before the body is still ignored), `TestTokens` (the comment, failing without it).
+  - Against the branch before (the spec tests above), JSON with spans, by hash; every file of the shared corpus (10,313 development, 3,414 held out, 0 missing) and the benchmark's 9,835 crawled pages. Each fix measured alone:
+
+    | Fix | Development | Held out | Crawl |
+    |---|---|---|---|
+    | Block end tags | 69 (33 text, 36 locations only) | 18 (8 text, 10 locations only) | 507 (256 text) |
+    | `</p>` with no paragraph | 95 (35 text, 57 locations only, 3 spans) | 29 (9 text, 18 locations only, 2 spans) | 87 (7 text) |
+    | Form element pointer | 1 (text) | 0 | 17 (2 text) |
+    | `select`, column groups | 0 | 0 | 2 (1 text) |
+    | White space before the head | 2,884 (locations only) | 952 (locations only) | 1 (locations only) |
+    | Noah's Ark | 13 (spans; 2 also no longer `limit.exceeded`) | 6 (spans) | 0 |
+    | Comment at the end | 0 | 0 | 1 (a stored comment) |
+    | All together | 3,010 | 986 | 602 |
+
+    Of the 3,010 development files that change, 3,005 are XML documents that are read as HTML (DILA, XLIFF, NewsML, invoices, BOAMP, PubMed and others; flat ODF), 1 is an email, and 4 are HTML pages: tika-big-preamble.html (text), tika-boilerplate-whitespace.html, un-about-ar.html and un-about-en.html (locations only).
+  - Each file whose text changed was also parsed by a reference HTML5 parser (golang.org/x/net/html, outside this module), its tree written back with every element explicit and read by this library, and the text compared, line by line, with the text before and after the fix:
+
+    | Fix | Files whose text changed | After closer to the reference | Equal to it | Before closer | As close |
+    |---|---|---|---|---|---|
+    | Block end tags, crawl | 256 | 256 | 222 | 0 | 0 |
+    | Block end tags, development | 33 | 32 | 32 | 0 | 1 |
+    | Block end tags, held out | 8 | 8 | 8 | 0 | 0 |
+    | `</p>`, crawl | 7 | 7 | 7 | 0 | 0 |
+    | `</p>`, development | 35 | 35 | 33 | 0 | 0 |
+    | `</p>`, held out | 9 | 9 | 9 | 0 | 0 |
+    | Form element pointer, crawl and development | 3 | 3 | 3 | 0 | 0 |
+    | `select`, column groups, crawl | 1 | 0 | 0 | 0 | 1 |
+
 - **The Markdown reader is tested on the GFM spec's own examples, and the tree builder on the html5lib tree-construction tests** (README, Markdown and Tree). The spec data is not in the repository: `testdata/spec-data.tsv` lists each file with its address at a fixed commit, its SHA-256 and its licence (the CommonMark spec 0.31.2 and cmark-gfm's GFM spec, CC-BY-SA 4.0; the html5lib tree-construction tests as the web-platform-tests repository now keeps them, BSD 3-Clause), and `testdata/fetch-spec-data.sh` fetches them and checks each hash; the tests are skipped without the data, and a new CI job, `spec`, fetches it and runs them (`ci-ok` waits for it). `TestCommonMarkSpec` also reads the spec from there now (`$GOFASTHTML_COMMONMARK_SPEC` still overrides it).
   - `TestGFMSpec`: 685 of the 702 examples pass, each run with the extensions it names. Each of the 17 others is listed with the reason, checked where the test can: 9 emphasis examples CommonMark changed after 0.29 (the test checks each against CommonMark 0.31.2's HTML), table alignment (2), the footnotes' markup (3, compared after rewriting cmark-gfm's markup in this library's), the disallowed-raw-HTML filter (2, compared after applying it), and cmark-gfm's `mailto:` and `xmpp:` autolinks, which the spec does not describe.
   - `TestHTML5Lib`: of the 1,973 tests, 121 trees are equal as they stand. Those that differ only where the builder makes no `html`, `head`, `body` or `tbody` the source has no tag for, keeps no DOCTYPE and keeps line ends as written are compared without these, and must then be equal. The others are listed by test in `internal/dom/testdata/html5lib-known.txt`, with a code that says why; the test fails when a listed tree no longer differs or one not listed does. On the main branch before this, 590 trees differed in more than these; now 530.

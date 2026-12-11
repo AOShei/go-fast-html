@@ -99,8 +99,17 @@ type builder struct {
 	seenHTML bool
 	seenHead bool
 	seenBody bool
-	styles   map[*lexer.Attr]*css.Style
-	xhtml    bool
+	// headBegun says the head has begun: its tag, or an element that
+	// belongs in it, was read before the body.
+	headBegun bool
+	// inBody says the body has begun: its tag, or content that belongs
+	// in it, was read.
+	inBody bool
+	// form is the open form outside a template (the standard's form
+	// element pointer): a form inside it is ignored.
+	form   *Node
+	styles map[*lexer.Attr]*css.Style
+	xhtml  bool
 }
 
 // Parse builds the tree of src, which must be UTF-8. It returns ctx's
@@ -199,9 +208,30 @@ func (b *builder) text(t *lexer.Token) {
 		return
 	}
 	top := b.top()
+	if !b.inBody && !b.headBegun && (top.node.Type == DocumentNode || top.node.NS == HTML && top.node.Name == "html") {
+		// White space before the head is not text of the document;
+		// the standard drops it.
+		data = strings.TrimLeft(data, " \t\n\f\r")
+		if data == "" {
+			return
+		}
+	}
 	space := allSpace(data)
 	if !space && top.node.NS == HTML && top.node.Name == "head" {
 		b.closeHead()
+		top = b.top()
+	}
+	if !space && !(top.node.NS == HTML && headContent[top.node.Name]) {
+		b.inBody = true
+	}
+	if !space && b.currentIs("colgroup") {
+		// Text closes a column group, and goes in front of the table;
+		// the white space before it stays in the group.
+		if n := len(data) - len(strings.TrimLeft(data, " \t\n\f\r")); n > 0 {
+			b.text(&lexer.Token{Kind: lexer.Text, Data: data[:n], Start: t.Start, End: t.Start})
+			data = data[n:]
+		}
+		b.popTo(len(b.stack) - 1)
 		top = b.top()
 	}
 	parent, ref, st := top.box, (*Node)(nil), &top.st
@@ -320,6 +350,15 @@ func (b *builder) style(attrs []lexer.Attr) *css.Style {
 		return &st
 	}
 	return nil
+}
+
+// closeSelectInTable closes a select open in a table, which a table
+// or a part of one ends, as the standard's "in select in table"
+// insertion mode does.
+func (b *builder) closeSelectInTable() {
+	if i := b.find("select", defaultScope); i >= 0 && b.find("table", tableScope) >= 0 && b.find("table", tableScope) < i {
+		b.popTo(i)
+	}
 }
 
 // generateImplied closes the elements the standard's "generate implied
@@ -469,6 +508,22 @@ func (b *builder) startTagHTML(t *lexer.Token) {
 	if b.currentIs("head") && !headContent[name] {
 		b.closeHead()
 	}
+	if !headContent[name] && name != "html" {
+		b.inBody = true
+	} else if name != "html" && !b.inBody {
+		b.headBegun = true
+	}
+	if b.currentIs("colgroup") && name != "col" && name != "template" {
+		// A column group holds only columns: anything else closes it.
+		b.popTo(len(b.stack) - 1)
+	}
+	if name == "input" || name == "textarea" {
+		// These close a select they stand in.
+		if i := b.find("select", defaultScope); i >= 0 {
+			b.lastEnd = t.Start
+			b.popTo(i)
+		}
+	}
 	switch {
 	case name == "html":
 		if !b.seenHTML && len(b.stack) == 1 {
@@ -486,6 +541,27 @@ func (b *builder) startTagHTML(t *lexer.Token) {
 			b.insert(t, HTML, false)
 		}
 	case name == "frameset":
+	case name == "form":
+		inTemplate := b.find("template", 0) >= 0
+		if b.form != nil && !inTemplate {
+			return // a form in a form
+		}
+		if isTableContext(b.top().node) {
+			// A form in a table is an empty element there.
+			n := b.insert(t, HTML, false)
+			if n.open {
+				b.popTo(len(b.stack) - 1)
+			}
+			if !inTemplate {
+				b.form = n
+			}
+			return
+		}
+		b.closeP()
+		n := b.insert(t, HTML, false)
+		if !inTemplate {
+			b.form = n
+		}
 	case closesP[name]:
 		b.closeP()
 		if headings[name] && b.currentIs("h1", "h2", "h3", "h4", "h5", "h6") {
@@ -503,6 +579,7 @@ func (b *builder) startTagHTML(t *lexer.Token) {
 			b.insert(t, HTML, false)
 			b.lx.SetRaw(lexer.RAWTEXT, name)
 		case "table":
+			b.closeSelectInTable()
 			if isTableContext(b.top().node) {
 				if i := b.find("table", tableScope); i >= 0 {
 					b.popTo(i)
@@ -510,6 +587,9 @@ func (b *builder) startTagHTML(t *lexer.Token) {
 			}
 			b.insert(t, HTML, false)
 		case "hr":
+			if b.find("select", defaultScope) >= 0 {
+				b.generateImplied("")
+			}
 			b.insert(t, HTML, true)
 		default:
 			b.insert(t, HTML, false)
@@ -574,19 +654,28 @@ func (b *builder) startTagHTML(t *lexer.Token) {
 	case name == "script":
 		b.insert(t, HTML, false)
 		b.lx.SetRaw(lexer.ScriptData, name)
-	case name == "option":
-		if b.currentIs("option") {
-			b.popTo(len(b.stack) - 1)
+	case name == "select":
+		// A select in a select closes it and is not opened.
+		if i := b.find("select", defaultScope); i >= 0 {
+			b.lastEnd = t.Start
+			b.popTo(i)
+			return
 		}
 		b.reconstruct()
 		b.insert(t, HTML, false)
-	case name == "optgroup":
-		if b.currentIs("option") {
+	case name == "option" || name == "optgroup":
+		// In a select, an option closes the option before it, and an
+		// optgroup the option and optgroup before it.
+		if b.find("select", defaultScope) >= 0 {
+			except := ""
+			if name == "option" {
+				except = "optgroup"
+			}
+			b.generateImplied(except)
+		} else if b.currentIs("option") {
 			b.popTo(len(b.stack) - 1)
 		}
-		if b.currentIs("optgroup") {
-			b.popTo(len(b.stack) - 1)
-		}
+		b.reconstruct()
 		b.insert(t, HTML, false)
 	case name == "rb" || name == "rtc" || name == "rp" || name == "rt":
 		// Ruby: an annotation closes the base or annotation before it,
@@ -608,6 +697,7 @@ func (b *builder) startTagHTML(t *lexer.Token) {
 		}
 		b.insert(t, ns, t.SelfClosing)
 	case tableParts[name]:
+		b.closeSelectInTable()
 		b.tablePart(t)
 	case void[name]:
 		// The elements of the head reopen no formatting element.
@@ -652,6 +742,8 @@ func (b *builder) tablePart(t *lexer.Token) {
 		closeCell()
 		if !b.currentIs("colgroup") {
 			clearTo("table", "template")
+			// A column outside a column group is in one the table implies.
+			b.insert(&lexer.Token{Kind: lexer.StartTag, Name: "colgroup", Start: t.Start, End: t.Start}, HTML, false)
 		}
 		b.insert(t, HTML, true)
 	case "tr":
@@ -676,17 +768,32 @@ func (b *builder) tablePart(t *lexer.Token) {
 
 func (b *builder) endTag(t *lexer.Token) {
 	name := t.Name
+	if name == "head" || name == "body" || name == "html" || name == "br" {
+		// Before the head, these end tags imply it, as the standard
+		// reads them: white space after them is kept.
+		b.headBegun = true
+	}
 	switch {
 	case name == "body" || name == "html":
 	case name == "head":
 		b.closeHead()
 	case name == "br":
+		// </br> is a line break, which begins the body.
+		b.inBody = true
 		b.reconstruct()
 		b.insert(&lexer.Token{Kind: lexer.StartTag, Name: "br", Start: t.Start, End: t.End}, HTML, true)
 	case name == "p":
-		if i := b.find("p", buttonScope); i >= 0 {
-			b.popEnd(i, t)
+		i := b.find("p", buttonScope)
+		if i < 0 && !b.inBody {
+			return // before the body, </p> is ignored
 		}
+		if i < 0 {
+			// With no p open, </p> stands for an empty paragraph, as
+			// the standard reads it.
+			b.insert(&lexer.Token{Kind: lexer.StartTag, Name: "p", Start: t.Start, End: t.Start}, HTML, false)
+			i = len(b.stack) - 1
+		}
+		b.popEnd(i, t)
 	case name == "li":
 		if i := b.find("li", listItemScope); i >= 0 {
 			b.popEnd(i, t)
@@ -711,6 +818,37 @@ func (b *builder) endTag(t *lexer.Token) {
 		b.adoption(name, t.End)
 	case name == "table" || tableParts[name]:
 		if i := b.find(name, tableScope); i >= 0 {
+			b.popEnd(i, t)
+		}
+	case name == "form":
+		if b.find("template", 0) >= 0 {
+			if i := b.find("form", defaultScope); i >= 0 {
+				b.popEnd(i, t)
+			}
+			return
+		}
+		n := b.form
+		b.form = nil
+		if n == nil || !n.open {
+			return
+		}
+		if i := b.find("form", defaultScope); i >= 0 && b.stack[i].node == n {
+			// Only the form is closed: what is open inside it stays
+			// open, as the standard has it.
+			b.lastEnd = t.End
+			if t.End > n.End {
+				n.End = t.End
+			}
+			if i == len(b.stack)-1 {
+				b.popTo(i)
+			} else {
+				b.removeFromStack(n)
+			}
+		}
+	case blockEnd[name]:
+		// The standard closes what is open inside the element (implied
+		// end tags), not only formatting: </div> closes an open <p>.
+		if i := b.find(name, defaultScope); i >= 0 {
 			b.popEnd(i, t)
 		}
 	default:
@@ -979,12 +1117,22 @@ func allSpace(s string) bool {
 	return true
 }
 
+// equalAttrs reports whether two elements have the same attributes,
+// names and values, in any order, as the standard's Noah's Ark clause
+// compares them (where they stand in the source does not count).
 func equalAttrs(a, b []lexer.Attr) bool {
 	if len(a) != len(b) {
 		return false
 	}
 	for i := range a {
-		if a[i] != b[i] {
+		found := false
+		for j := range b {
+			if a[i].Name == b[j].Name {
+				found = a[i].Value == b[j].Value
+				break
+			}
+		}
+		if !found {
 			return false
 		}
 	}
@@ -1012,6 +1160,15 @@ var (
 
 	formatting = set("b", "big", "code", "em", "font", "i", "nobr", "s", "small", "strike",
 		"strong", "tt", "u")
+
+	// blockEnd are the elements whose end tag closes everything open
+	// inside them when they are in scope ("an end tag whose tag name is
+	// one of address, article, ..." and "applet, marquee, object" in the
+	// standard's "in body" insertion mode).
+	blockEnd = set("address", "article", "aside", "blockquote", "button", "center", "details",
+		"dialog", "dir", "div", "dl", "fieldset", "figcaption", "figure", "footer", "header",
+		"hgroup", "listing", "main", "menu", "nav", "ol", "pre", "search", "section", "summary",
+		"ul", "applet", "marquee", "object")
 
 	tableParts = set("caption", "colgroup", "col", "tbody", "thead", "tfoot", "tr", "td", "th")
 

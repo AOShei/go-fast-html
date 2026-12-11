@@ -105,6 +105,32 @@ func TestTreeStandard(t *testing.T) {
 		{"after tables01.dat:17", "<table><tr><td><svg><desc><td>b</desc></svg></table>", `<table><tr><td><svg><desc></desc></svg></td><td>"b"</td></tr></table>`},
 		// </br> ends the foreign content it stands in.
 		{"after tests26.dat:18", "<svg></br>x", `<svg></svg><br></br>"x"`},
+		// Noah's Ark: three equal formatting elements at most are
+		// reopened; attributes compare by name and value, in any order.
+		{"Noah's Ark, attributes in another order", "<p><b x=1 y=2><b y=2 x=1><b x=1 y=2><b x=1 y=2><p>t", `<p><b><b><b><b></b></b></b></b></p><p><b><b><b>"t"</b></b></b></p>`},
+		// The end tag of a block closes what is open inside it.
+		{"after blocks.dat:2", "<address><p>foo</address>bar", `<address><p>"foo"</p></address>"bar"`},
+		{"after tests20.dat:40", "<button><p></button>x", `<button><p></p></button>"x"`},
+		// </p> with no p open is an empty paragraph, but before the body.
+		{"tests1.dat:29", "<p><hr></p>", `<p></p><hr></hr><p></p>`},
+		{"the standard's before html mode", "</p><p>a", `<p>"a"</p>`},
+		// The form element pointer: a form in a form is ignored, a form
+		// in a table is empty, </form> closes only the form.
+		{"tests6.dat:13", "<form><form>", `<form></form>`},
+		{"tests20.dat:47", "<table><form><form>", `<table><form></form></table>`},
+		{"html5test-com.dat:26", "<table><form><input type=hidden><input></form><div></div></table>", `<input></input><div></div><table><form></form><input></input></table>`},
+		// select: a select or input in one closes it; hr closes an
+		// option.
+		{"after tests7.dat:18", "<select><select>X", `<select></select>"X"`},
+		{"after tests7.dat:17", "<select><input>X", `<select></select><input></input>"X"`},
+		{"webkit02.dat:27", "<select><option><hr>", `<select><option></option><hr></hr></select>`},
+		// A column group holds only columns; a col implies one.
+		{"after tables01.dat:3", "<table><col></table>", `<table><colgroup><col></col></colgroup></table>`},
+		{"after tests6.dat:26", "<table><colgroup>foo<tr><td>a</table>", `"foo"<table><colgroup></colgroup><tr><td>"a"</td></tr></table>`},
+		// A table tag closes a select in a table.
+		{"tables01.dat:8", "<table><select><table></table></select></table>", `<select></select><table></table><table></table>`},
+		// White space before the head is not text.
+		{"after tests2.dat:50", " \n <p>a", `<p>"a"</p>`},
 		// The elements of the head reopen no formatting element.
 		{"after tests19.dat:102", "<p><b>x</p><basefont><bgsound>y", `<p><b>"x"</b></p><basefont></basefont><bgsound></bgsound><b>"y"</b>`},
 	} {
