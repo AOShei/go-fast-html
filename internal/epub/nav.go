@@ -6,6 +6,7 @@ import (
 	"strings"
 
 	"github.com/go-fast-docs/go-fast-html/internal/dom"
+	"github.com/go-fast-docs/go-fast-html/internal/xmldecl"
 )
 
 // Entry is one entry of the table of contents.
@@ -58,6 +59,9 @@ type Navigation struct {
 	// PagesCut: the page list has more than MaxEntries entries; the rest
 	// were not read.
 	PagesCut bool
+	// Repair says what reading the document repaired, or could not read;
+	// nil when there is nothing to say.
+	Repair *XMLRepair
 }
 
 // fragment returns the fragment of an address, "" for none.
@@ -74,19 +78,24 @@ func NCX(ncxPath string, b []byte) ([]Entry, Cut) {
 
 // ReadNCX reads an EPUB 2 NCX document at ncxPath: its navMap, the table
 // of contents, and its pageList, the page list.
-func ReadNCX(ncxPath string, b []byte) Navigation {
-	var nv Navigation
+func ReadNCX(ncxPath string, b []byte) (nv Navigation) {
 	out := &nv.Entries
 	cut := &nv.Cut
 	var open []int // indexes in out of the navPoints open; -1 for one left out
 	var page *Page // the pageTarget open
-	d := decoder(b)
+	d := decoder(ncxPath, b)
+	defer func() {
+		if r, ok := d.repair(); ok {
+			nv.Repair = &r
+		}
+	}()
 	inText := false
 	var text []byte
 	textCut := false
 	for {
 		tok, err := d.Token()
 		if err != nil {
+			d.done(err)
 			break
 		}
 		switch t := tok.(type) {
@@ -172,10 +181,16 @@ func Nav(ctx context.Context, navPath string, b []byte) ([]Entry, Cut) {
 
 // ReadNav reads an EPUB 3 navigation document at navPath: the table of
 // contents, from the nav element whose epub:type includes "toc", and the
-// page list, from the one whose epub:type includes "page-list".
+// page list, from the one whose epub:type includes "page-list". The
+// document is decoded as XML is (xmldecl), what is not valid in its
+// encoding read as U+FFFD.
 func ReadNav(ctx context.Context, navPath string, b []byte) Navigation {
 	var nv Navigation
-	d, err := dom.Parse(ctx, b, dom.Options{XHTML: true})
+	t := xmldecl.Decode(b, false)
+	if t.Invalid > 0 || t.Unsupported != "" {
+		nv.Repair = &XMLRepair{Member: navPath, Enc: t.Enc, Invalid: t.Invalid, Unsupported: t.Unsupported}
+	}
+	d, err := dom.Parse(ctx, t.B, dom.Options{XHTML: true})
 	if err != nil {
 		return nv
 	}

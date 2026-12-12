@@ -104,6 +104,7 @@ func (e *Extractor) epub(ctx context.Context, doc *gofastcore.Document, src []by
 			fmt.Sprintf("the spine has more than %d entries; %s left out", epub.MaxItems, count(pkg.SpineLeftOut, "was", "were")))
 	}
 	encrypted, encErr := a.Encryption(decode)
+	xmlRepairs(doc, a.XMLRepairs...)
 	locked := func(p string) string { return encrypted[p] }
 	if encErr != nil {
 		// Fail closed: encryption.xml was not read in full, so any
@@ -139,6 +140,9 @@ func (e *Extractor) epub(ctx context.Context, doc *gofastcore.Document, src []by
 				navPath = it.Path
 				nv := epub.ReadNav(ctx, it.Path, b)
 				entries, tocCut, pages, pagesCut = nv.Entries, nv.Cut, nv.Pages, nv.PagesCut
+				if nv.Repair != nil {
+					xmlRepairs(doc, *nv.Repair)
+				}
 			} else {
 				tocLimit(doc, "navigation document", err)
 			}
@@ -161,6 +165,9 @@ func (e *Extractor) epub(ctx context.Context, doc *gofastcore.Document, src []by
 	if (len(entries) == 0 || len(pages) == 0) && ncxPath != "" && locked(ncxPath) == "" {
 		if b, err := a.Read(ncxPath, decode, epub.MaxXML); err == nil {
 			nv := epub.ReadNCX(ncxPath, b)
+			if nv.Repair != nil {
+				xmlRepairs(doc, *nv.Repair)
+			}
 			if len(entries) == 0 {
 				entries, tocCut = nv.Entries, nv.Cut
 			}
@@ -248,7 +255,9 @@ func (e *Extractor) epub(ctx context.Context, doc *gofastcore.Document, src []by
 			break
 		}
 		selected++
-		part := gofastcore.Part{Kind: gofastcore.PartChapter, Number: n}
+		// The chapter's name is its first entry in the table of
+		// contents, else its <title> (chapter).
+		part := gofastcore.Part{Kind: gofastcore.PartChapter, Number: n, Name: names[n]}
 		textWarned := false // the part says the text budget cut it
 		it, ok := pkg.ByID[s.IDRef]
 		if ok && gofastcore.PathOK(it.Path) {
@@ -278,9 +287,6 @@ func (e *Extractor) epub(ctx context.Context, doc *gofastcore.Document, src []by
 		}
 		if !s.Linear {
 			part.Warn(gofastcore.SeverityInfo, WarnNonLinear, "the spine marks this chapter linear=\"no\"")
-		}
-		if part.Name == "" {
-			part.Name = names[n]
 		}
 		nameCut := false
 		if part.Name != "" && !text.Take(len(part.Name)) {
@@ -336,6 +342,37 @@ func (e *Extractor) epub(ctx context.Context, doc *gofastcore.Document, src []by
 	}
 	t.finish(doc)
 	return doc, nil
+}
+
+// xmlRepairs warns of what reading XML members of the archive (the
+// container, the package document, encryption.xml, the navigation
+// document, the NCX) repaired, with input.repaired, and of a member not
+// read to its end, with input.stream_damaged: what came before the damage
+// is used.
+func xmlRepairs(doc *gofastcore.Document, reps ...epub.XMLRepair) {
+	for _, r := range reps {
+		name := clean.Label(r.Member)
+		var said []string
+		if r.Unsupported != "" {
+			said = append(said, fmt.Sprintf("declares the encoding %q, which is not decoded, and was read as UTF-8", blocksLabel(r.Unsupported)))
+		}
+		switch {
+		case r.Invalid > 0 && r.Disallowed > 0:
+			said = append(said, fmt.Sprintf("has %s not valid in %s and %s XML does not allow, read as U+FFFD",
+				count(r.Invalid, "byte sequence", "byte sequences"), r.Enc, count(r.Disallowed, "character", "characters")))
+		case r.Invalid > 0:
+			said = append(said, fmt.Sprintf("has %s not valid in %s, read as U+FFFD", count(r.Invalid, "byte sequence", "byte sequences"), r.Enc))
+		case r.Disallowed > 0:
+			said = append(said, fmt.Sprintf("has %s XML does not allow, read as U+FFFD", count(r.Disallowed, "character", "characters")))
+		}
+		if len(said) > 0 {
+			doc.Warn(gofastcore.SeverityWarning, gofastcore.WarnInputRepaired, name+" "+strings.Join(said, "; it "))
+		}
+		if r.Damaged != nil {
+			doc.Warn(gofastcore.SeverityWarning, gofastcore.WarnInputStreamDamaged,
+				fmt.Sprintf("%s could not be read to its end (%s); what came before was used", name, clean.Label(r.Damaged.Error())))
+		}
+	}
 }
 
 // nameLeftOut warns that the text budget left out the chapter's name:
@@ -586,10 +623,14 @@ func (e *Extractor) chapter(ctx context.Context, a *epub.Archive, pkg *epub.Pack
 	}
 	if res != nil {
 		*refs = append(*refs, res.NoteRefs...)
-		part.Name = res.Meta.Title
-		if res.TitleCut {
-			part.Warn(gofastcore.SeverityError, gofastcore.WarnLimitExceeded,
-				fmt.Sprintf("the chapter's title is longer than %d KiB; its name is cut there", blocks.MaxMeta>>10))
+		if part.Name == "" {
+			// No entry of the table of contents names the chapter: its
+			// <title> does.
+			part.Name = res.Meta.Title
+			if res.TitleCut {
+				part.Warn(gofastcore.SeverityError, gofastcore.WarnLimitExceeded,
+					fmt.Sprintf("the chapter's title is longer than %d KiB; its name is cut there", blocks.MaxMeta>>10))
+			}
 		}
 	}
 	return res != nil && res.Cut, nil

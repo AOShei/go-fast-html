@@ -162,7 +162,7 @@ func TestEncryptionUnread(t *testing.T) {
 		{"none", "", nil},
 		{"big", "<encryption>" + entry + "<!--" + strings.Repeat("p", MaxXML) + "--></encryption>", ErrTooLarge},
 		{"cut short", "<encryption>" + entry + "<EncryptedData><Encryption", ErrMalformedXML},
-		{"not xml", "<encryption>\x00" + entry + "</encryption>", ErrMalformedXML},
+		{"not xml", "<encryption>" + entry + "<a></b></encryption>", ErrMalformedXML},
 	} {
 		if c.want == ErrTooLarge && testing.Short() {
 			continue // a 16 MiB member
@@ -177,8 +177,15 @@ func TestEncryptionUnread(t *testing.T) {
 			t.Errorf("%s: %v %v", c.name, enc, err)
 		}
 	}
+	// A character XML does not allow is read as U+FFFD, said, and the
+	// rest is read.
+	a, _ := Open(zipOf(t, "META-INF/encryption.xml", "<encryption>\x00"+entry+"</encryption>"), -1, 1<<30)
+	if enc, err := a.Encryption(budget); err != nil || enc["a.xhtml"] != "aes" ||
+		len(a.XMLRepairs) != 1 || a.XMLRepairs[0].Disallowed != 1 || a.XMLRepairs[0].Member != "META-INF/encryption.xml" {
+		t.Errorf("control character: %v %v %+v", enc, err, a.XMLRepairs)
+	}
 	// Past the limit on decoded bytes.
-	a, _ := Open(zipOf(t, "META-INF/encryption.xml", "<encryption>"+entry+"</encryption>"), -1, 1<<30)
+	a, _ = Open(zipOf(t, "META-INF/encryption.xml", "<encryption>"+entry+"</encryption>"), -1, 1<<30)
 	_, small := gofastcore.WithDecodeBudget(context.Background(), gofastcore.Limits{MaxDecodedBytes: 10}, 0)
 	if enc, err := a.Encryption(small); !errors.Is(err, ErrBudget) || enc != nil {
 		t.Errorf("budget: %v %v", enc, err)
@@ -210,12 +217,12 @@ func TestPackageTooLarge(t *testing.T) {
 func TestPackageMetadataBounds(t *testing.T) {
 	long := strings.Repeat("w", MaxMeta+100)
 	for _, desc := range []string{long, long[:MaxMeta/2] + "<!--c-->" + long[MaxMeta/2:]} {
-		p := parsePackage("p.opf", []byte(`<package><metadata xmlns:dc="http://purl.org/dc/elements/1.1/"><dc:description>`+desc+`</dc:description></metadata></package>`))
+		p, _ := parsePackage("p.opf", []byte(`<package><metadata xmlns:dc="http://purl.org/dc/elements/1.1/"><dc:description>`+desc+`</dc:description></metadata></package>`))
 		if len(p.DC) != 1 || len(p.DC[0].Value) != MaxMeta || p.MetaCut != 1 {
 			t.Errorf("description of %d bytes, cut %v", len(p.DC[0].Value), p.MetaCut)
 		}
 	}
-	p := parsePackage("p.opf", []byte(`<package><metadata xmlns:dc="http://purl.org/dc/elements/1.1/"><dc:title>`+long[:MaxMeta]+`</dc:title></metadata></package>`))
+	p, _ := parsePackage("p.opf", []byte(`<package><metadata xmlns:dc="http://purl.org/dc/elements/1.1/"><dc:title>`+long[:MaxMeta]+`</dc:title></metadata></package>`))
 	if p.MetaCut != 0 || len(p.DC[0].Value) != MaxMeta {
 		t.Errorf("a value of exactly MaxMeta bytes: cut %v", p.MetaCut)
 	}
@@ -225,7 +232,7 @@ func TestPackageMetadataBounds(t *testing.T) {
 		b.WriteString("<dc:creator>C</dc:creator>")
 	}
 	b.WriteString("</metadata></package>")
-	p = parsePackage("p.opf", []byte(b.String()))
+	p, _ = parsePackage("p.opf", []byte(b.String()))
 	if len(p.DC) != MaxDC || p.DCLeftOut != 7 || p.MetaCut != 0 {
 		t.Errorf("%d elements, %d left out", len(p.DC), p.DCLeftOut)
 	}
@@ -302,7 +309,7 @@ func TestPackageItemsBound(t *testing.T) {
 		b.WriteString("<itemref/>")
 	}
 	b.WriteString("</spine></package>")
-	p := parsePackage("p.opf", []byte(b.String()))
+	p, _ := parsePackage("p.opf", []byte(b.String()))
 	if len(p.Manifest) != MaxItems || p.ManifestLeftOut != 2 || len(p.Spine) != MaxItems || p.SpineLeftOut != 3 {
 		t.Errorf("manifest %d+%d, spine %d+%d", len(p.Manifest), p.ManifestLeftOut, len(p.Spine), p.SpineLeftOut)
 	}

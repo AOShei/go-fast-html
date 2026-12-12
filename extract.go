@@ -19,6 +19,7 @@ import (
 	"github.com/go-fast-docs/go-fast-html/internal/css"
 	"github.com/go-fast-docs/go-fast-html/internal/dom"
 	"github.com/go-fast-docs/go-fast-html/internal/md"
+	"github.com/go-fast-docs/go-fast-html/internal/xmldecl"
 )
 
 // Defaults for the limits of gofastcore.Options.Limits, used where a limit
@@ -694,6 +695,14 @@ func (e *Extractor) page(ctx context.Context, src []byte, format string, pc page
 	enc := charset.SniffText(src, pc.charset)
 	if format == "html" {
 		enc = charset.SniffHTML(src, pc.charset)
+		if pc.xhtml && enc.From != charset.FromBOM && enc.From != charset.FromTransport {
+			// XHTML is XML: after a byte order mark and the caller's
+			// label, its XML declaration names its encoding, before a
+			// <meta> declaration and the bytes.
+			if label, ok := xmldecl.Encoding(src); ok {
+				enc = xmldecl.Declared(label, enc.Transport)
+			}
+		}
 	}
 	if err := t.sniffed(&enc, pc.chapter); err != nil {
 		return nil, err

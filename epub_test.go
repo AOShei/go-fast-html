@@ -138,7 +138,9 @@ func TestEPUB(t *testing.T) {
 		t.Fatalf("%d parts", len(doc.Parts))
 	}
 	p1 := doc.Parts[0]
-	if p1.Kind != gofastcore.PartChapter || p1.Number != 1 || p1.Name != "Ch 1" {
+	// The name is the chapter's first entry in the table of contents
+	// ("One"), not its <title> ("Ch 1").
+	if p1.Kind != gofastcore.PartChapter || p1.Number != 1 || p1.Name != "One" {
 		t.Errorf("part 1 %+v", p1)
 	}
 	got := show(&gofastcore.Document{Parts: []gofastcore.Part{p1}})
