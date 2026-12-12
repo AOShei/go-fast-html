@@ -2,6 +2,7 @@ package gofasthtml
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -9,6 +10,7 @@ import (
 	"math"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -18,6 +20,7 @@ import (
 	"github.com/go-fast-docs/go-fast-html/internal/blocks"
 	"github.com/go-fast-docs/go-fast-html/internal/css"
 	"github.com/go-fast-docs/go-fast-html/internal/dom"
+	"github.com/go-fast-docs/go-fast-html/internal/lexer"
 	"github.com/go-fast-docs/go-fast-html/internal/md"
 	"github.com/go-fast-docs/go-fast-html/internal/xmldecl"
 )
@@ -839,7 +842,7 @@ type walked struct {
 // blocks. source maps its offsets to the input's; nil gives none.
 func (e *Extractor) walk(ctx context.Context, page []byte, source func(int) int64, pc pageConfig) (walked, error) {
 	opts := pc.opts
-	tree, err := dom.Parse(ctx, page, dom.Options{MaxDepth: e.MaxDepth, XHTML: pc.xhtml})
+	tree, err := dom.Parse(ctx, page, dom.Options{MaxDepth: e.MaxDepth, XHTML: pc.xhtml, Given: given(pc.values, pc.text)})
 	if err != nil {
 		return walked{}, err
 	}
@@ -853,7 +856,31 @@ func (e *Extractor) walk(ctx context.Context, page []byte, source func(int) int6
 	if err != nil {
 		return walked{}, err
 	}
+	// A value written into text (lexer.Given) that the text budget
+	// refused ended the page there.
+	res.Cut = res.Cut || tree.Cut
 	return walked{res: res, caps: tree.Caps, flattened: tree.Flattened, replaced: tree.Replaced}, nil
+}
+
+// given is what the HTML a Markdown text became holds apart (values) for
+// the parser, whose text takes the values it writes in from text; nil
+// for none.
+func given(values []md.Value, text *gofastcore.TextBudget) *lexer.Given {
+	if len(values) == 0 {
+		return nil
+	}
+	marks := make([]int, len(values))
+	for i, v := range values {
+		marks[i] = v.At
+	}
+	return &lexer.Given{
+		Marks: marks,
+		Value: func(at int) string {
+			i, _ := slices.BinarySearchFunc(values, at, func(v md.Value, at int) int { return cmp.Compare(v.At, at) })
+			return values[i].Value
+		},
+		Take: text.Take,
+	}
 }
 
 // report adds to part, whose blocks are set, the warnings of what the
