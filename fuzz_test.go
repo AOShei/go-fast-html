@@ -27,6 +27,9 @@ func FuzzExtract(f *testing.F) {
 		"<pre>\n code\xEF\xAC\x81</pre><script>x<!--<script></script>-->y</script>",
 		"<meta charset=windows-1252><p>caf\xE9<!-- c --><img alt=a src=data:,x>",
 		"\xFF\xFE<\x00p\x00>\x00x\x00",
+		`<p>a<img alt="k" title=t src=k.png>b<a href=x><img alt=" " src=l.png></a></p><table><td><img alt=c></table><svg><image alt=s href=h.png /></svg>`,
+		`<p style="visibility:hidden">a<img alt=k src=k.png><img hidden alt=h><span style="opacity:0"><img alt=o></span></p><template><img alt=t></template>`,
+		"x ![a *b*](k.png \"t\") y\n\n| a |\n|---|\n| ![c](d) |\n",
 		"<select><option>a<option>b</select><input type=hidden value=v>",
 		"<svg><p>x</svg><math><mi>y</mi></math><table>z<tr><td>w</table>",
 		`<table><tr><td>a<iframe hidden id=f srcdoc="<title>t</title><p>b<iframe srcdoc='<h1>c'>">x</iframe></table>`,
@@ -66,7 +69,74 @@ func FuzzExtract(f *testing.F) {
 				t.Fatalf("Validate: %v", err)
 			}
 		}
+		fuzzImagesNone(t, []string{"html", "md"}[len(b)%2], b)
 	})
+}
+
+// fuzzImagesNone checks that ImagesNone gives the blocks images on
+// gives, each image block with alt text a note of type "attribute",
+// attribute "alt", with the block's text, Loc and display reason, and
+// each image block without alt text left out.
+func fuzzImagesNone(t *testing.T, format string, b []byte) {
+	read := func(mode gofastcore.ImageMode) *gofastcore.Document {
+		e := &Extractor{Format: format, MaxDepth: 24}
+		opts := &gofastcore.Options{Spans: true, Images: mode}
+		doc, err := e.Extract(context.Background(), bytes.NewReader(b), int64(len(b)), opts)
+		if errors.Is(err, ErrEncodingUnknown) {
+			e.Charset = "windows-1252"
+			doc, err = e.Extract(context.Background(), bytes.NewReader(b), int64(len(b)), opts)
+		}
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := doc.Validate(); err != nil {
+			t.Fatalf("Validate with image mode %d: %v", mode, err)
+		}
+		return doc
+	}
+	on, none := read(gofastcore.ImagesMeta), read(gofastcore.ImagesNone)
+	if len(on.Parts) != len(none.Parts) {
+		t.Fatalf("%d parts with images on, %d with ImagesNone", len(on.Parts), len(none.Parts))
+	}
+	type line struct {
+		kind      gofastcore.Kind
+		text      string
+		typ, attr string
+		loc       gofastcore.Location
+		display   gofastcore.Display
+	}
+	for i := range on.Parts {
+		for _, w := range append(on.Parts[i].Warnings, none.Parts[i].Warnings...) {
+			if w.Code == gofastcore.WarnLimitExceeded {
+				return // what a bound cuts depends on what was written before it
+			}
+		}
+		var want, got []line
+		for _, b := range on.Parts[i].Blocks {
+			l := line{b.Kind, b.Text, b.Attrs[gofastcore.AttrNoteType], b.Attrs["attribute"], b.Loc, b.Display}
+			if b.Kind == gofastcore.KindImage {
+				if b.Text == "" {
+					continue
+				}
+				l.kind, l.typ, l.attr = gofastcore.KindNote, gofastcore.NoteAttribute, "alt"
+			}
+			want = append(want, l)
+		}
+		for _, b := range none.Parts[i].Blocks {
+			if b.Kind == gofastcore.KindImage {
+				t.Fatalf("part %d: an image block with ImagesNone", i)
+			}
+			got = append(got, line{b.Kind, b.Text, b.Attrs[gofastcore.AttrNoteType], b.Attrs["attribute"], b.Loc, b.Display})
+		}
+		if len(got) != len(want) {
+			t.Fatalf("part %d: %d blocks with ImagesNone, want %d", i, len(got), len(want))
+		}
+		for j := range got {
+			if got[j] != want[j] {
+				t.Fatalf("part %d block %d with ImagesNone: %+v, want %+v", i, j, got[j], want[j])
+			}
+		}
+	}
 }
 
 // FuzzCSV reads arbitrary input as csv and tsv, with the delimiter

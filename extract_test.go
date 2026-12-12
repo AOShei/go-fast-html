@@ -504,8 +504,10 @@ func TestImagesData(t *testing.T) {
 		t.Errorf("image %+v", img)
 	}
 	doc = extract(t, src, &gofastcore.Options{Images: gofastcore.ImagesNone})
-	if len(doc.Parts[0].Blocks) != 0 {
-		t.Errorf("ImagesNone gave %s", show(doc))
+	// No image block; the alt text is kept as a note (go-fast-core
+	// v0.8.0, ImagesNone).
+	if got := show(doc); got != `note"dot"` {
+		t.Errorf("ImagesNone gave %s", got)
 	}
 }
 

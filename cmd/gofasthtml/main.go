@@ -75,7 +75,7 @@ func run(ctx context.Context, args []string, stdin io.Reader, stdout, stderr io.
 		parts    = flags.String("parts", "", "chapters of an EPUB to read, by number: 3, or 2-5")
 		members  = flags.Int("max-archive-members", 0, "files in an EPUB's archive, or parts of an MHTML file (0: the default, 100,000; -1: no limit)")
 		output   = flags.String("o", "", "write to this file instead of standard output")
-		images   = flags.String("images", "meta", "pictures: meta (a block for each, with its alternative text), data (the bytes of data: URIs too) or none")
+		images   = flags.String("images", "meta", "pictures: meta (a block for each, with its alternative text), data (the bytes of data: URIs too) or none (no blocks for pictures; their alternative text is kept as notes)")
 		spans    = flags.Bool("spans", false, "report bold, italic and the like, and links, as spans")
 		maxDepth = flags.Int("max-depth", 0, "how deeply elements may nest (0: the default, 512)")
 		maxInput = flags.Int64("max-input-bytes", 0, "size of a file read (0: the default, 256 MiB; -1: no limit)")

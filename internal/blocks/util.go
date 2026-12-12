@@ -145,7 +145,8 @@ func (w *walker) metaValue(s string, ctl int) string {
 
 // image emits an img as an image block, after the block it stands in.
 // Inside an a element with an address, Image.Href is that address,
-// whatever Config.Spans says.
+// whatever Config.Spans says. With ImagesNone there is no image block,
+// and the alt text is a note where the block would stand (altNote).
 func (w *walker) image(n *dom.Node) {
 	w.res.Images++
 	src, _ := n.Attr("src")
@@ -162,6 +163,7 @@ func (w *walker) image(n *dom.Node) {
 		w.external(src, RefPicture)
 	}
 	if w.cfg.Images == gofastcore.ImagesNone {
+		w.altNote(n)
 		return
 	}
 	alt, _ := n.Attr("alt")
@@ -210,6 +212,32 @@ func (w *walker) image(n *dom.Node) {
 		}
 	}
 	w.later(gofastcore.Block{Kind: gofastcore.KindImage, Text: w.prose(alt, true), Image: img,
+		Display: n.Display, Loc: w.loc(n.Start, n.End, w.anchorOf(n))})
+}
+
+// altNote emits, with ImagesNone, the alt text of an image as a note
+// where its image block would stand: type "attribute", attribute "alt",
+// as the notes of the other attributes are (attrNotes). The text, the
+// Loc and the display reason are what the image block's would be: the
+// note stands for that block, so the alt text of an image the page
+// declares hidden is not given as shown (the other attribute notes carry
+// no display reason), and Loc is the image's place, the bytes of its
+// element, not those of the attribute's value as for the other
+// attribute notes (an image Markdown writes has an alt text that is not
+// a run of bytes of the source). An image with no alt attribute, or one
+// whose alt holds no text (alt=""), has no note, as its image block has
+// no text.
+func (w *walker) altNote(n *dom.Node) {
+	alt, ok := n.Attr("alt")
+	if !ok {
+		return
+	}
+	v := w.prose(alt, true)
+	if v == "" {
+		return
+	}
+	w.later(gofastcore.Block{Kind: gofastcore.KindNote, Text: v,
+		Attrs:   map[string]string{gofastcore.AttrNoteType: NoteAttribute, AttrAttribute: "alt"},
 		Display: n.Display, Loc: w.loc(n.Start, n.End, w.anchorOf(n))})
 }
 
