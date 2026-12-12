@@ -27,6 +27,10 @@ type buf struct {
 	// element with no text waits for the text that follows it.
 	anchors []anchorSpan
 	serial  int
+	// style is the style the elements around what is added give it,
+	// whose spans are open (walker.inline): an element nested in them
+	// that adds no style of its own opens none.
+	style gofastcore.Style
 	// controls, when set, counts the control characters add drops:
 	// those with no meaning as text, not white space, line ends or tabs.
 	controls *int

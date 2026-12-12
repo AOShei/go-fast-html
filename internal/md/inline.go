@@ -39,6 +39,9 @@ type inode struct {
 	located           bool
 	titleAt           [2]int
 	titleIn, titleSrc bool
+	// ref says that dest and title are a reference definition's, which
+	// the renderer writes once (HTML.Values), not at each use.
+	ref bool
 }
 
 func (n *inode) append(c *inode) {
@@ -660,7 +663,7 @@ func (p *inliner) closeBracket() {
 	save := p.pos
 	matched := false
 	var dest, title string
-	titleAt, titleIn, titleSrc := [2]int{}, false, false
+	titleAt, titleIn, titleSrc, ref := [2]int{}, false, false, false
 	if p.pos < len(s) && s[p.pos] == '(' {
 		i := spnl(s, p.pos+1)
 		if d, j, ok := linkDest(s, i, true); ok {
@@ -698,7 +701,7 @@ func (p *inliner) closeBracket() {
 		}
 		if label != "" && len(label) <= 999 {
 			if r, ok := p.refs[normLabel(label)]; ok {
-				dest, title, matched = r.Dest, r.Title, true
+				dest, title, matched, ref = r.Dest, r.Title, true, true
 				if r.Title != "" && r.TitleAt[0] >= 0 {
 					titleAt, titleSrc = r.TitleAt, true
 				}
@@ -715,7 +718,7 @@ func (p *inliner) closeBracket() {
 	}
 	// The opener's position is past its "[" or "![".
 	node := &inode{kind: iLink, dest: dest, title: title, at: [2]int{opener.pos - 1, p.pos}, located: true,
-		titleAt: titleAt, titleIn: titleIn, titleSrc: titleSrc}
+		titleAt: titleAt, titleIn: titleIn, titleSrc: titleSrc, ref: ref}
 	if opener.image {
 		node.kind = iImage
 		node.at[0]--

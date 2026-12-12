@@ -7,6 +7,7 @@ import (
 	"encoding/base64"
 	"encoding/binary"
 	"errors"
+	"fmt"
 	"io"
 	"strings"
 	"testing"
@@ -198,10 +199,9 @@ func TestAmplification(t *testing.T) {
 
 	// Markdown with one link reference definition, its address 1 MiB long,
 	// and 1601 links that use it, 256 to a paragraph, and then all in one
-	// paragraph: the HTML the Markdown becomes writes the address in each.
-	// The renderer must stop within a paragraph, not only between blocks:
-	// a paragraph of 256 links is 256 MiB of HTML, and one of all 1601
-	// passes limittest.Abort, which stops the test binary.
+	// paragraph. Were the address written in the HTML at each use, a
+	// paragraph of 256 links would be 256 MiB of HTML, and one of all 1601
+	// would pass limittest.Abort, which stops the test binary.
 	{
 		dest := "https://example.org/" + strings.Repeat("a", 1<<20)
 		n := ampNeed/int64(len(dest)) + 1
@@ -219,8 +219,54 @@ func TestAmplification(t *testing.T) {
 			if per == n {
 				name += ", one paragraph"
 			}
+			// The HTML holds the address once (md.HTML.Values), so the
+			// decode limit is not met: every use is read, each "x" under
+			// a link span to the address (the uses next to each other in
+			// a paragraph make one span). The text limit is met where
+			// the spans' addresses, one a paragraph, reach it; under it,
+			// every use is read.
+			complete := func(doc *gofastcore.Document, err error, cut bool) error {
+				if err != nil {
+					return err
+				}
+				if ampLimitWarned(doc) {
+					if cut {
+						return doc.Validate()
+					}
+					return errors.New("limit warning: the address was written at each use")
+				}
+				xs := 0
+				for _, b := range doc.Parts[0].Blocks {
+					linked := make([]bool, len(b.Text))
+					for _, sp := range b.Spans {
+						if sp.Href == dest {
+							for i := sp.Start; i < sp.End; i++ {
+								linked[i] = true
+							}
+						}
+					}
+					for i := 0; i < len(b.Text); i++ {
+						if b.Text[i] == 'x' {
+							if !linked[i] {
+								return errors.New("an x with no link span to the address")
+							}
+							xs++
+						}
+					}
+				}
+				if int64(xs) != n {
+					return fmt.Errorf("%d uses read, want %d", xs, n)
+				}
+				return doc.Validate()
+			}
 			cases = append(cases, ampCase{name: name, format: "md", data: []byte(src), stands: n * int64(len(dest)),
-				opts: gofastcore.Options{Spans: true}, limits: both})
+				opts: gofastcore.Options{Spans: true}, limits: []string{"decoded"}, check: func(doc *gofastcore.Document, err error) error {
+					return complete(doc, err, false)
+				}})
+			cases = append(cases, ampCase{name: name, format: "md", data: []byte(src), stands: n * int64(len(dest)),
+				opts: gofastcore.Options{Spans: true}, limits: []string{"text"}, check: func(doc *gofastcore.Document, err error) error {
+					return complete(doc, err, true)
+				}})
 		}
 	}
 

@@ -578,7 +578,9 @@ func (p *parser) refdef(s string, m *srcMap, at int) int {
 		return 0
 	}
 	if _, dup := p.refs[key]; !dup {
-		p.refs[key] = Ref{dest, title, titleAt}
+		// NUL is U+FFFD in HTML (esc), here once for all uses
+		// (HTML.Values).
+		p.refs[key] = Ref{strings.ReplaceAll(dest, "\x00", "\uFFFD"), strings.ReplaceAll(title, "\x00", "\uFFFD"), titleAt}
 		p.replaced += replacedIn(s[from:to])
 	}
 	return e

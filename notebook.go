@@ -358,6 +358,7 @@ type fragment struct {
 	output string // Attrs[AttrOutput]
 	latex  bool   // its code block is a LaTeX formula
 	hidden bool   // the notebook declares it collapsed
+	values []md.Value
 }
 
 // cell reads the i-th cell. A cell that is not a JSON object is counted
@@ -443,6 +444,7 @@ func (r *nbReader) cell(i int, raw json.RawMessage) error {
 			r.decodeCut = true
 			return nil
 		}
+		pc.values = f.values
 		w, err := r.e.walk(r.ctx, f.html, f.source, pc)
 		if err != nil {
 			return err
@@ -549,7 +551,7 @@ func (r *nbReader) markdown(s string) (fragment, error) {
 		r.decodeCut = true
 	}
 	r.replaced += h.Replaced
-	return fragment{html: h.B}, nil
+	return fragment{html: h.B, values: h.Values}, nil
 }
 
 // attachments resolves the images a Markdown cell names as

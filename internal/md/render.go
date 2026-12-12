@@ -23,7 +23,24 @@ type HTML struct {
 	// Replaced counts the character references to no character (&#0;, a
 	// surrogate, a number past U+10FFFF) read as U+FFFD.
 	Replaced int
+	// Values are the values of the attributes that stand for a reference
+	// definition's destination or title, in order: in B such a value is
+	// one byte, for the reader of the HTML to replace with Value
+	// (blocks.Config.Values). A reference is used as often as a file
+	// likes; were its destination written at each use, a short file
+	// would make HTML as long as the square of its length.
+	Values []Value
 }
+
+// Value is the value of the attribute whose value starts at byte At of
+// HTML.B, as the HTML parser reads it.
+type Value struct {
+	At    int
+	Value string
+}
+
+// valueMark is what B holds where a Value goes.
+const valueMark = "-"
 
 // Source returns the offset in the Markdown of offset h in the HTML.
 func (o *HTML) Source(h int) int {
@@ -496,7 +513,7 @@ func (r *renderer) inline(s string) {
 		case iLink:
 			r.atNode(n, false)
 			r.o.B = append(r.o.B, `<a href="`...)
-			r.esc(r.dest(n.dest), true)
+			r.destOf(n)
 			r.o.B = append(r.o.B, '"')
 			if n.title != "" {
 				r.o.B = append(r.o.B, ` title="`...)
@@ -507,7 +524,7 @@ func (r *renderer) inline(s string) {
 		case iImage:
 			r.atNode(n, false)
 			r.o.B = append(r.o.B, `<img src="`...)
-			r.esc(r.dest(n.dest), true)
+			r.destOf(n)
 			r.o.B = append(r.o.B, `" alt="`...)
 			r.esc(plain(n), true)
 			r.o.B = append(r.o.B, '"')
@@ -595,8 +612,30 @@ func (r *renderer) rawHTML(n *inode) {
 // standing for the title in the Markdown.
 func (r *renderer) title(n *inode) {
 	r.atTitle(n, false)
-	r.esc(n.title, true)
+	if n.ref && !r.spec {
+		r.value(n.title)
+	} else {
+		r.esc(n.title, true)
+	}
 	r.atTitle(n, true)
+}
+
+// destOf writes the destination of n, a link or an image, as an
+// attribute value.
+func (r *renderer) destOf(n *inode) {
+	if n.ref && !r.spec {
+		r.value(r.dest(n.dest))
+		return
+	}
+	r.esc(r.dest(n.dest), true)
+}
+
+// value writes an attribute value given in HTML.Values: s, as the HTML
+// parser reads it written escaped (esc), which a reference definition
+// gives with U+FFFD for NUL already (refdef).
+func (r *renderer) value(s string) {
+	r.o.Values = append(r.o.Values, Value{len(r.o.B), s})
+	r.o.B = append(r.o.B, valueMark...)
 }
 
 // plain returns the text under n, as image alt text.
