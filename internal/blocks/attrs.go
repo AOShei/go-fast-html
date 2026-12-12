@@ -88,6 +88,11 @@ func (w *walker) attrNotes(n *dom.Node, label string) {
 	}
 }
 
+// isSpaceByte reports ASCII white space as HTML has it.
+func isSpaceByte(b byte) bool {
+	return b == ' ' || b == '\t' || b == '\n' || b == '\r' || b == '\f'
+}
+
 func contains(ss []string, s string) bool {
 	for _, x := range ss {
 		if x == s {
@@ -97,26 +102,46 @@ func contains(ss []string, s string) bool {
 	return false
 }
 
-// elementText returns the text under n, white space collapsed. It reads no
-// more than a few times limit bytes, and reports false when there was
-// more: the text is then longer than a value of limit bytes and cannot
-// equal it.
+// elementText returns the text under n, white space collapsed. It keeps no
+// more than a few times limit bytes, white space counted once a run, and
+// reads no more than some sixty times that; it reports false when there
+// was more: the text is then longer than a value of limit bytes and
+// cannot equal it.
 func elementText(n *dom.Node, limit int) (string, bool) {
 	max := 4*limit + 64
 	var out []byte
-	over := false
+	over, read := false, 0
 	var walk func(*dom.Node)
 	walk = func(p *dom.Node) {
 		for c := p.FirstChild; c != nil && !over; c = c.Next {
 			switch {
 			case c.Type == dom.TextNode:
-				if len(out)+len(c.Text) > max {
-					over = true
+				// White space counts once a run, as it is read: how
+				// the page lays out its source (CRLF or LF line ends,
+				// indentation) does not decide whether the text is
+				// short enough to compare.
+				if read += len(c.Text); read > 64*max {
+					over = true // bounded work, as on text
 					return
 				}
-				out = append(out, c.Text...)
+				for i := 0; i < len(c.Text); i++ {
+					b := c.Text[i]
+					if isSpaceByte(b) {
+						if len(out) > 0 && out[len(out)-1] == ' ' {
+							continue
+						}
+						b = ' '
+					}
+					if len(out) >= max {
+						over = true
+						return
+					}
+					out = append(out, b)
+				}
 			case c.Type == dom.ElementNode:
-				out = append(out, ' ')
+				if len(out) == 0 || out[len(out)-1] != ' ' {
+					out = append(out, ' ')
+				}
 				walk(c)
 			}
 		}

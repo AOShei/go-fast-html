@@ -147,6 +147,8 @@ func FuzzMarkdown(f *testing.F) {
 	for _, s := range []string{
 		"# a\n\n- b\n  - c\n\n> d *e* **f**\n", "```\nx\n```\n", "[a]: /b\n[a] ![c](d)",
 		"| a |\n|---|\n| b |", "<div>\nx\n</div>", "a  \nb\\\nc <x@y.z> `c`", "1. a\n\n   b\n2) c",
+		"> a <span\n> title=\"t\">b</span> ![i](j 'k')\n", "- [x] ![a](b)\n\n\t<b\nc>d</b>", "[r]: /u\n  'T'\nx ![a][r]\n===\n",
+		"| a | b |\n|---|---|\n| ![x](y) \\| <i title=\"z\">t</i> | c |\n", "# h ![a](b \"c\") #\n",
 	} {
 		f.Add(s)
 	}
@@ -156,6 +158,16 @@ func FuzzMarkdown(f *testing.F) {
 			t.Fatal(err)
 		}
 		h := d.Render(1 << 20)
+		// The map's stretches are in order and do not overlap, and say
+		// places in the source.
+		for i, sg := range h.segs {
+			if sg.h > sg.hEnd || i > 0 && sg.h < h.segs[i-1].hEnd || sg.hEnd > len(h.B) {
+				t.Fatalf("segment %d %+v after %+v", i, sg, h.segs[max(i-1, 0)])
+			}
+			if sg.m < 0 || sg.m > len(s) || sg.mEnd < 0 || sg.mEnd > len(s) || sg.linear && sg.mEnd-sg.m != sg.hEnd-sg.h {
+				t.Fatalf("segment %d %+v outside %d", i, sg, len(s))
+			}
+		}
 		prev := -1
 		for i := 0; i <= len(h.B); i += 7 {
 			m := h.Source(i)

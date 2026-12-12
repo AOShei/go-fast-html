@@ -42,6 +42,7 @@ func (o *HTML) Source(h int) int {
 }
 
 type renderer struct {
+	src   string // the Markdown
 	o     *HTML
 	refs  map[string]Ref
 	limit int
@@ -53,6 +54,16 @@ type renderer struct {
 	noteLabel map[string]bool
 	noteNum   map[string]int
 	noteOrder []string
+	// st is the stretch of HTML being written for a paragraph or a
+	// heading whose inline content maps to the source (src): from st.h
+	// on, it stands for the Markdown from st.m on.
+	st struct {
+		on   bool
+		h, m int
+	}
+	// at maps an offset in the inline content being written to the
+	// source, while st is on.
+	srcOf func(int) int
 }
 
 // Render writes the document as HTML, stopping before limit bytes. Link
@@ -70,7 +81,7 @@ func (d *Doc) RenderSpec() *HTML { return d.render(1<<30, true, false) }
 func (d *Doc) RenderSpecGFM() *HTML { return d.render(1<<30, true, d.GFM) }
 
 func (d *Doc) render(limit int, spec, gfm bool) *HTML {
-	r := &renderer{o: &HTML{Replaced: d.replaced}, refs: d.refs, limit: limit, spec: spec, gfm: gfm}
+	r := &renderer{src: d.src, o: &HTML{Replaced: d.replaced}, refs: d.refs, limit: limit, spec: spec, gfm: gfm}
 	if gfm {
 		r.notes = d.notes
 		if len(d.notes) > 0 {
@@ -135,6 +146,76 @@ func (r *renderer) span(h, m, mEnd int) {
 	r.o.B = append(r.o.B, '\n')
 }
 
+// inlineBlock writes the inline content of b, a paragraph or a heading,
+// between open and close, standing for [b.start, b.end). Where b's
+// content maps to the source (srcMap), the links, images and raw HTML in
+// it stand for their own Markdown (at), and the text between them for
+// where it begins; else all of it stands for b.
+func (r *renderer) inlineBlock(b *block, open, close string) {
+	h := len(r.o.B)
+	r.o.B = append(r.o.B, open...)
+	switch b.task {
+	case 1:
+		r.o.B = append(r.o.B, `<input type="checkbox" disabled="" /> `...)
+	case 2:
+		r.o.B = append(r.o.B, `<input type="checkbox" checked="" disabled="" /> `...)
+	}
+	content := strings.Trim(b.content, " \t\n")
+	m := newSrcMap(b.content, b.lineAt, b.cut)
+	if m == nil {
+		r.inline(content)
+		r.o.B = append(r.o.B, close...)
+		r.span(h, b.start, b.end)
+		return
+	}
+	lead := len(b.content) - len(strings.TrimLeft(b.content, " \t\n"))
+	r.st.on, r.st.h, r.st.m = true, h, b.start
+	r.srcOf = func(c int) int { return m.at(lead + c) }
+	r.inline(content)
+	r.o.B = append(r.o.B, close...)
+	r.at(b.end)
+	r.st.on, r.srcOf = false, nil
+	r.o.B = append(r.o.B, '\n')
+}
+
+// at ends the stretch of HTML being written, which ends at m in the
+// Markdown, and begins the next, from m on; a stretch with nothing in it
+// keeps where it began.
+func (r *renderer) at(m int) {
+	if !r.st.on {
+		return
+	}
+	if h := len(r.o.B); h > r.st.h {
+		r.o.segs = append(r.o.segs, seg{r.st.h, h, r.st.m, m, false})
+		r.st.h, r.st.m = h, m
+	}
+}
+
+// atNode is at for the start (end false) or the end of n, a located node.
+func (r *renderer) atNode(n *inode, end bool) {
+	if r.st.on && n.located {
+		r.at(r.srcOf(n.at[btoi(end)]))
+	}
+}
+
+// atTitle is at for the start or the end of n's title.
+func (r *renderer) atTitle(n *inode, end bool) {
+	switch {
+	case !r.st.on:
+	case n.titleIn:
+		r.at(r.srcOf(n.titleAt[btoi(end)]))
+	case n.titleSrc:
+		r.at(n.titleAt[btoi(end)])
+	}
+}
+
+func btoi(b bool) int {
+	if b {
+		return 1
+	}
+	return 0
+}
+
 func (r *renderer) block(b *block, tight bool) {
 	if r.full() {
 		return
@@ -174,28 +255,14 @@ func (r *renderer) block(b *block, tight bool) {
 		}
 		r.gen("</"+tag+">", b.end, b.end)
 	case kPara:
-		h := len(r.o.B)
-		if !tight {
-			r.o.B = append(r.o.B, "<p>"...)
+		if tight {
+			r.inlineBlock(b, "", "")
+		} else {
+			r.inlineBlock(b, "<p>", "</p>")
 		}
-		switch b.task {
-		case 1:
-			r.o.B = append(r.o.B, `<input type="checkbox" disabled="" /> `...)
-		case 2:
-			r.o.B = append(r.o.B, `<input type="checkbox" checked="" disabled="" /> `...)
-		}
-		r.inline(strings.Trim(b.content, " \t\n"))
-		if !tight {
-			r.o.B = append(r.o.B, "</p>"...)
-		}
-		r.span(h, b.start, b.end)
 	case kHeading:
-		h := len(r.o.B)
 		n := strconv.Itoa(b.level)
-		r.o.B = append(r.o.B, "<h"+n+">"...)
-		r.inline(strings.Trim(b.content, " \t\n"))
-		r.o.B = append(r.o.B, "</h"+n+">"...)
-		r.span(h, b.start, b.end)
+		r.inlineBlock(b, "<h"+n+">", "</h"+n+">")
 	case kCode:
 		h := len(r.o.B)
 		r.o.B = append(r.o.B, "<pre><code"...)
@@ -240,8 +307,32 @@ func (r *renderer) block(b *block, tight bool) {
 			if i == 0 {
 				cell = "th"
 			}
-			for _, c := range row {
+			// Where the row's line maps to the source, each cell's
+			// images, titles and raw HTML stand for their own Markdown,
+			// as in a paragraph (inlineBlock).
+			var at [2]int
+			var starts []int
+			var drops [][]int
+			if rowed {
+				at = b.lineAt[i+min(i, 1)] // past the delimiter row
+				starts, drops = r.cellsIn(at, row)
+				if starts != nil {
+					r.st.on, r.st.h, r.st.m = true, rh, at[0]
+				}
+			}
+			for j, c := range row {
 				r.o.B = append(r.o.B, "<"+cell+">"...)
+				if starts != nil {
+					from, d := at[0]+starts[j], drops[j]
+					r.srcOf = func(x int) int {
+						n := 0
+						for n < len(d) && d[n] <= x {
+							n++
+						}
+						return from + x + n
+					}
+					r.at(from)
+				}
 				r.inline(c)
 				r.o.B = append(r.o.B, "</"+cell+">"...)
 			}
@@ -252,8 +343,12 @@ func (r *renderer) block(b *block, tight bool) {
 			}
 			r.o.B = append(r.o.B, "</tr>"...)
 			if rowed {
-				at := b.lineAt[i+min(i, 1)] // past the delimiter row
-				r.o.segs = append(r.o.segs, seg{rh, len(r.o.B), at[0], at[1], false})
+				if starts != nil {
+					r.at(at[1])
+					r.st.on, r.srcOf = false, nil
+				} else {
+					r.o.segs = append(r.o.segs, seg{rh, len(r.o.B), at[0], at[1], false})
+				}
 				last = at[1]
 			}
 			// A line break outside the row's segment, so that the end of
@@ -275,6 +370,26 @@ func (r *renderer) block(b *block, tight bool) {
 			r.span(h, b.start, b.end)
 		}
 	}
+}
+
+// cellsIn finds the cells of row, a table row whose line is at at in the
+// source: where each begins in the line, and the offsets in it of the
+// escaping backslashes the cell does not have (cellsAt); nil when the
+// line does not give the row's cells.
+func (r *renderer) cellsIn(at [2]int, row []string) ([]int, [][]int) {
+	if at[0] < 0 || at[1] > len(r.src) || at[0] > at[1] {
+		return nil, nil
+	}
+	cells, starts, drops := cellsAt(r.src[at[0]:at[1]])
+	if len(cells) < len(row) {
+		return nil, nil
+	}
+	for j, c := range row {
+		if cells[j] != c {
+			return nil, nil
+		}
+	}
+	return starts, drops
 }
 
 // footnotes writes the footnote definitions after the document, as
@@ -331,6 +446,7 @@ func taskItem(p *block) {
 	default:
 		return
 	}
+	p.cut += len(p.content) - len(c) + 4
 	p.content = c[4:]
 }
 
@@ -361,7 +477,7 @@ func (r *renderer) inline(s string) {
 			r.esc(n.text, false)
 			r.o.B = append(r.o.B, "</code>"...)
 		case iHTML:
-			r.o.B = append(r.o.B, n.text...)
+			r.rawHTML(n)
 		case iEmph:
 			r.o.B = append(r.o.B, "<em>"...)
 		case iStrong:
@@ -378,16 +494,18 @@ func (r *renderer) inline(s string) {
 			s := strconv.Itoa(num)
 			r.o.B = append(r.o.B, `<sup><a href="#fn-`+s+`" role="doc-noteref">`+s+`</a></sup>`...)
 		case iLink:
+			r.atNode(n, false)
 			r.o.B = append(r.o.B, `<a href="`...)
 			r.esc(r.dest(n.dest), true)
 			r.o.B = append(r.o.B, '"')
 			if n.title != "" {
 				r.o.B = append(r.o.B, ` title="`...)
-				r.esc(n.title, true)
+				r.title(n)
 				r.o.B = append(r.o.B, '"')
 			}
 			r.o.B = append(r.o.B, '>')
 		case iImage:
+			r.atNode(n, false)
 			r.o.B = append(r.o.B, `<img src="`...)
 			r.esc(r.dest(n.dest), true)
 			r.o.B = append(r.o.B, `" alt="`...)
@@ -395,10 +513,11 @@ func (r *renderer) inline(s string) {
 			r.o.B = append(r.o.B, '"')
 			if n.title != "" {
 				r.o.B = append(r.o.B, ` title="`...)
-				r.esc(n.title, true)
+				r.title(n)
 				r.o.B = append(r.o.B, '"')
 			}
 			r.o.B = append(r.o.B, " />"...)
+			r.atNode(n, true)
 		}
 		// Down into the children (not of an image, whose text is its
 		// alt), else on, closing what ends.
@@ -431,7 +550,53 @@ func (r *renderer) close(n *inode) {
 		r.o.B = append(r.o.B, "</del>"...)
 	case iLink:
 		r.o.B = append(r.o.B, "</a>"...)
+		r.atNode(n, true)
 	}
+}
+
+// rawHTML writes n, inline raw HTML, as it is. Where it maps to the
+// source, each of its lines stands for itself there, byte for byte (but
+// for spaces that stand for part of a tab), and each line end for the
+// source's, with what a container took from the start of the next line
+// (a block quote's ">").
+func (r *renderer) rawHTML(n *inode) {
+	if !r.st.on || !n.located {
+		r.o.B = append(r.o.B, n.text...)
+		return
+	}
+	for c, rest := n.at[0], n.text; ; {
+		line, more := rest, false
+		if i := strings.IndexByte(rest, '\n'); i >= 0 {
+			line, rest, more = rest[:i], rest[i:], true
+		}
+		m, mEnd := r.srcOf(c), r.srcOf(c+len(line))
+		r.at(m)
+		h := len(r.o.B)
+		r.o.B = append(r.o.B, line...)
+		switch {
+		case h == len(r.o.B):
+		case mEnd-m == len(line):
+			r.o.segs = append(r.o.segs, seg{h, len(r.o.B), m, mEnd, true})
+			r.st.h, r.st.m = len(r.o.B), mEnd
+		default:
+			r.at(mEnd) // spaces that stand for part of a tab
+		}
+		c += len(line)
+		if !more {
+			return
+		}
+		r.o.B = append(r.o.B, '\n') // the line end, mapped by the next at
+		rest = rest[1:]
+		c++
+	}
+}
+
+// title writes the title of n, a link or an image, as an attribute value,
+// standing for the title in the Markdown.
+func (r *renderer) title(n *inode) {
+	r.atTitle(n, false)
+	r.esc(n.title, true)
+	r.atTitle(n, true)
 }
 
 // plain returns the text under n, as image alt text.

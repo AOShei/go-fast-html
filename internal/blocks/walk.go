@@ -1258,6 +1258,7 @@ func (w *walker) input(n *dom.Node) {
 		w.srcRef(n, "src", RefPicture)
 		if alt, _ := n.Attr("alt"); alt != "" {
 			w.buf.add(alt, dom.Normal, n.Display, false)
+			w.buf.cover(n.Start, n.End) // the text is the element's, as a text node's is its own
 		}
 		return
 	case "submit", "button", "reset":
@@ -1266,6 +1267,7 @@ func (w *walker) input(n *dom.Node) {
 			w.buf.space()
 			w.buf.add(v, dom.Normal, n.Display, false)
 			w.buf.space()
+			w.buf.cover(n.Start, n.End)
 		}
 		return
 	case "checkbox":

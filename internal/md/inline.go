@@ -30,6 +30,15 @@ type inode struct {
 	kind                            ikind
 	text, dest, title               string
 	parent, first, last, prev, next *inode
+	// Of a link, an image and raw HTML: where the node is in the inline
+	// content, [start, end), when located; and of a link or an image
+	// with a title, where the title is between its delimiters: in the
+	// inline content (titleIn), or in the source, for a reference's
+	// (titleSrc).
+	at                [2]int
+	located           bool
+	titleAt           [2]int
+	titleIn, titleSrc bool
 }
 
 func (n *inode) append(c *inode) {
@@ -651,6 +660,7 @@ func (p *inliner) closeBracket() {
 	save := p.pos
 	matched := false
 	var dest, title string
+	titleAt, titleIn, titleSrc := [2]int{}, false, false
 	if p.pos < len(s) && s[p.pos] == '(' {
 		i := spnl(s, p.pos+1)
 		if d, j, ok := linkDest(s, i, true); ok {
@@ -661,6 +671,7 @@ func (p *inliner) closeBracket() {
 				if t, m, ok := linkTitle(s, k); ok {
 					title = t
 					i, to = m, m
+					titleAt, titleIn = [2]int{k + 1, m - 1}, true
 				}
 			}
 			i = spnl(s, i)
@@ -688,6 +699,9 @@ func (p *inliner) closeBracket() {
 		if label != "" && len(label) <= 999 {
 			if r, ok := p.refs[normLabel(label)]; ok {
 				dest, title, matched = r.Dest, r.Title, true
+				if r.Title != "" && r.TitleAt[0] >= 0 {
+					titleAt, titleSrc = r.TitleAt, true
+				}
 			}
 		}
 		if !matched {
@@ -699,9 +713,12 @@ func (p *inliner) closeBracket() {
 		p.text("]")
 		return
 	}
-	node := &inode{kind: iLink, dest: dest, title: title}
+	// The opener's position is past its "[" or "![".
+	node := &inode{kind: iLink, dest: dest, title: title, at: [2]int{opener.pos - 1, p.pos}, located: true,
+		titleAt: titleAt, titleIn: titleIn, titleSrc: titleSrc}
 	if opener.image {
 		node.kind = iImage
+		node.at[0]--
 	}
 	for tmp := opener.node.next; tmp != nil; {
 		nx := tmp.next
@@ -737,7 +754,7 @@ func (p *inliner) angle() {
 		return
 	}
 	if n := p.rawHTML(s, i); n > 0 {
-		p.root.append(&inode{kind: iHTML, text: s[i : i+n]})
+		p.root.append(&inode{kind: iHTML, text: s[i : i+n], at: [2]int{i, i + n}, located: true})
 		p.pos += n
 		return
 	}
