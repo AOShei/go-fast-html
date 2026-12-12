@@ -217,10 +217,12 @@ func (w *walker) image(n *dom.Node) {
 
 // altNote emits, with ImagesNone, the alt text of an image as a note
 // where its image block would stand: type "attribute", attribute "alt",
-// as the notes of the other attributes are (attrNotes), with no display
-// reason. The text and the Loc are what the image block's would be: the
-// note stands for that block, and Loc is the image's place, the bytes of
-// its element, not those of the attribute's value as for the other
+// as the notes of the other attributes are (attrNotes). The text, the
+// Loc and the display reason are what the image block's would be: the
+// note stands for that block, so the alt text of an image the page
+// declares hidden is not given as shown (the other attribute notes carry
+// no display reason), and Loc is the image's place, the bytes of its
+// element, not those of the attribute's value as for the other
 // attribute notes (an image Markdown writes has an alt text that is not
 // a run of bytes of the source). An image with no alt attribute, or one
 // whose alt holds no text (alt=""), has no note, as its image block has
@@ -235,8 +237,8 @@ func (w *walker) altNote(n *dom.Node) {
 		return
 	}
 	w.later(gofastcore.Block{Kind: gofastcore.KindNote, Text: v,
-		Attrs: map[string]string{gofastcore.AttrNoteType: NoteAttribute, AttrAttribute: "alt"},
-		Loc:   w.loc(n.Start, n.End, w.anchorOf(n))})
+		Attrs:   map[string]string{gofastcore.AttrNoteType: NoteAttribute, AttrAttribute: "alt"},
+		Display: n.Display, Loc: w.loc(n.Start, n.End, w.anchorOf(n))})
 }
 
 // ImageRef is an image a page refers to that is inside the container the

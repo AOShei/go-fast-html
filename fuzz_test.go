@@ -28,6 +28,7 @@ func FuzzExtract(f *testing.F) {
 		"<meta charset=windows-1252><p>caf\xE9<!-- c --><img alt=a src=data:,x>",
 		"\xFF\xFE<\x00p\x00>\x00x\x00",
 		`<p>a<img alt="k" title=t src=k.png>b<a href=x><img alt=" " src=l.png></a></p><table><td><img alt=c></table><svg><image alt=s href=h.png /></svg>`,
+		`<p style="visibility:hidden">a<img alt=k src=k.png><img hidden alt=h><span style="opacity:0"><img alt=o></span></p><template><img alt=t></template>`,
 		"x ![a *b*](k.png \"t\") y\n\n| a |\n|---|\n| ![c](d) |\n",
 		"<select><option>a<option>b</select><input type=hidden value=v>",
 		"<svg><p>x</svg><math><mi>y</mi></math><table>z<tr><td>w</table>",
@@ -74,8 +75,8 @@ func FuzzExtract(f *testing.F) {
 
 // fuzzImagesNone checks that ImagesNone gives the blocks images on
 // gives, each image block with alt text a note of type "attribute",
-// attribute "alt", with the block's text and Loc, and each image block
-// without alt text left out.
+// attribute "alt", with the block's text, Loc and display reason, and
+// each image block without alt text left out.
 func fuzzImagesNone(t *testing.T, format string, b []byte) {
 	read := func(mode gofastcore.ImageMode) *gofastcore.Document {
 		e := &Extractor{Format: format, MaxDepth: 24}
@@ -102,6 +103,7 @@ func fuzzImagesNone(t *testing.T, format string, b []byte) {
 		text      string
 		typ, attr string
 		loc       gofastcore.Location
+		display   gofastcore.Display
 	}
 	for i := range on.Parts {
 		for _, w := range append(on.Parts[i].Warnings, none.Parts[i].Warnings...) {
@@ -111,7 +113,7 @@ func fuzzImagesNone(t *testing.T, format string, b []byte) {
 		}
 		var want, got []line
 		for _, b := range on.Parts[i].Blocks {
-			l := line{b.Kind, b.Text, b.Attrs[gofastcore.AttrNoteType], b.Attrs["attribute"], b.Loc}
+			l := line{b.Kind, b.Text, b.Attrs[gofastcore.AttrNoteType], b.Attrs["attribute"], b.Loc, b.Display}
 			if b.Kind == gofastcore.KindImage {
 				if b.Text == "" {
 					continue
@@ -124,7 +126,7 @@ func fuzzImagesNone(t *testing.T, format string, b []byte) {
 			if b.Kind == gofastcore.KindImage {
 				t.Fatalf("part %d: an image block with ImagesNone", i)
 			}
-			got = append(got, line{b.Kind, b.Text, b.Attrs[gofastcore.AttrNoteType], b.Attrs["attribute"], b.Loc})
+			got = append(got, line{b.Kind, b.Text, b.Attrs[gofastcore.AttrNoteType], b.Attrs["attribute"], b.Loc, b.Display})
 		}
 		if len(got) != len(want) {
 			t.Fatalf("part %d: %d blocks with ImagesNone, want %d", i, len(got), len(want))

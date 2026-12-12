@@ -87,8 +87,9 @@ func TestAltKeptWithImagesNone(t *testing.T) {
 }
 
 // TestAltNoteShape: the note has the type and attribute keys the notes
-// of the other attributes have, no display reason and no spans; its Loc
-// is the image block's, the bytes of the image's element.
+// of the other attributes have and no spans; its Loc and its display
+// reason are the image block's: the bytes of the image's element, and
+// what the page declares of the image.
 func TestAltNoteShape(t *testing.T) {
 	opts := &gofastcore.Options{Images: gofastcore.ImagesNone, Spans: true}
 	for _, c := range []struct{ format, src, cited string }{
@@ -109,20 +110,21 @@ func TestAltNoteShape(t *testing.T) {
 			t.Fatalf("%s: %d alt notes: %s", c.format, len(notes), show(doc))
 		}
 		b := notes[0]
-		if b.Text != "A red kite" || b.Text != image.Text || len(b.Attrs) != 2 || b.Display != 0 || len(b.Spans) != 0 || b.Image != nil {
+		if b.Text != "A red kite" || b.Text != image.Text || len(b.Attrs) != 2 || b.Display != image.Display || len(b.Spans) != 0 || b.Image != nil {
 			t.Errorf("%s: note %+v", c.format, b)
 		}
 		if got := c.src[b.Loc.Offset : b.Loc.Offset+b.Loc.Length]; got != c.cited || b.Loc != image.Loc {
 			t.Errorf("%s: Loc %+v cites %q; the image block's is %+v", c.format, b.Loc, got, image.Loc)
 		}
-		// The title's note has the same kind and keys.
+		// The title's note has the same kind and keys, and, as every
+		// other attribute note, no display reason.
 		titles := 0
 		for _, o := range doc.Parts[0].Blocks {
 			if o.Attrs["attribute"] != "title" {
 				continue
 			}
 			titles++
-			if o.Kind != b.Kind || o.Attrs[gofastcore.AttrNoteType] != b.Attrs[gofastcore.AttrNoteType] || len(o.Attrs) != len(b.Attrs) || o.Display != b.Display {
+			if o.Kind != b.Kind || o.Attrs[gofastcore.AttrNoteType] != b.Attrs[gofastcore.AttrNoteType] || len(o.Attrs) != len(b.Attrs) || o.Display != 0 {
 				t.Errorf("%s: title note %+v, alt note %+v", c.format, o, b)
 			}
 		}
@@ -142,6 +144,67 @@ func TestAltNoteShape(t *testing.T) {
 	doc = extract(t, `<img alt=kite src=k.png>`, opts)
 	if len(warnings(doc, gofastcore.WarnPartImageOnly)) != 0 || len(warnings(doc, gofastcore.WarnPartNoText)) != 0 {
 		t.Errorf("alt kept: %+v", doc.Parts[0].Warnings)
+	}
+}
+
+// TestAltNoteDisplay: the note carries the display reason the image
+// block carries with images on, so that the alt text of an image the
+// page declares hidden, or drawn with no ink, is not given as shown.
+func TestAltNoteDisplay(t *testing.T) {
+	for _, c := range []struct {
+		format, src string
+		want        gofastcore.Display
+	}{
+		{"html", `<img hidden alt="A kite" src=k.png>`, gofastcore.DisplayHidden},
+		{"html", `<img hidden=until-found alt="A kite" src=k.png>`, gofastcore.DisplayHidden},
+		{"html", `<img style="display:none" alt="A kite" src=k.png>`, gofastcore.DisplayHidden},
+		{"html", `<div style="display: none"><p>x <img alt="A kite" src=k.png></p></div>`, gofastcore.DisplayHidden},
+		{"html", `<div hidden><img alt="A kite" src=k.png></div>`, gofastcore.DisplayHidden},
+		{"html", `<p style="visibility:hidden">x <img alt="A kite" src=k.png></p>`, gofastcore.DisplayHidden},
+		{"html", `<p style="visibility:hidden">x <img style="visibility:visible" alt="A kite" src=k.png></p>`, 0},
+		{"html", `<template><img alt="A kite" src=k.png></template>`, gofastcore.DisplayHidden},
+		{"html", `<svg><image display="none" href="k.png" alt="A kite"/></svg>`, gofastcore.DisplayHidden},
+		{"html", `<svg visibility="hidden"><image href="k.png" alt="A kite"/></svg>`, gofastcore.DisplayHidden},
+		{"html", `<img style="opacity:0" alt="A kite" src=k.png>`, gofastcore.DisplayNoInk},
+		{"html", `<table><tr><td>x<img hidden alt="A kite" src=k.png></td></tr></table>`, gofastcore.DisplayHidden},
+		{"html", `<p>x <img alt="A kite" src=k.png></p>`, 0},
+		{"md", "x\n\n<div hidden>\n\n![A kite](k.png)\n\n</div>\n", gofastcore.DisplayHidden},
+		{"md", "x ![A kite](k.png)\n", 0},
+	} {
+		on := extractAs(t, c.format, c.src, nil)
+		var image *gofastcore.Block
+		for i, b := range on.Parts[0].Blocks {
+			if b.Kind == gofastcore.KindImage {
+				image = &on.Parts[0].Blocks[i]
+			}
+		}
+		if image == nil || image.Text != "A kite" {
+			t.Fatalf("%s: images on: %s", c.src, show(on))
+		}
+		if image.Display != c.want {
+			t.Errorf("%s: the image block's display reason is %v, want %v", c.src, image.Display, c.want)
+		}
+		notes := altNotes(extractAs(t, c.format, c.src, &gofastcore.Options{Images: gofastcore.ImagesNone}))
+		if len(notes) != 1 || notes[0].Text != "A kite" {
+			t.Fatalf("%s: ImagesNone: alt notes %+v", c.src, notes)
+		}
+		if notes[0].Display != image.Display {
+			t.Errorf("%s: the note's display reason is %v, the image block's %v", c.src, notes[0].Display, image.Display)
+		}
+	}
+	// An EPUB chapter: as a page.
+	b := buildEPUB(t,
+		"META-INF/container.xml", container,
+		"OEBPS/content.opf", opf3,
+		"OEBPS/nav.xhtml", nav,
+		"OEBPS/text/ch1.xhtml", `<html xmlns="http://www.w3.org/1999/xhtml"><body><p>One.</p><img hidden="hidden" src="../img/pic.png" alt="A picture"/></body></html>`,
+		"OEBPS/text/ch 2.xhtml", `<html><body><p>Two.</p></body></html>`,
+		"OEBPS/text/notes.xhtml", `<html><body><p>A note.</p></body></html>`,
+		"OEBPS/img/pic.png", "\x89PNG pic",
+	)
+	notes := altNotes(extractEPUB(t, b, &gofastcore.Options{Images: gofastcore.ImagesNone}))
+	if len(notes) != 1 || notes[0].Display != gofastcore.DisplayHidden {
+		t.Errorf("EPUB: alt notes %+v", notes)
 	}
 }
 
