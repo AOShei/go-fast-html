@@ -31,6 +31,8 @@ type Options struct {
 	MaxStack int
 	// XHTML reads self-closing tags as empty elements (EPUB content).
 	XHTML bool
+	// Given is what the input holds apart (lexer.Given), nil for none.
+	Given *lexer.Given
 }
 
 // Doc is a parsed document.
@@ -47,6 +49,9 @@ type Doc struct {
 	// Replaced counts the character references to no character (&#0;, a
 	// surrogate, a number past U+10FFFF) read as U+FFFD.
 	Replaced int
+	// Cut reports that Options.Given refused a value to text, where the
+	// input was read as ending (lexer.Given).
+	Cut bool
 }
 
 // Caps reports bounds of the builder, other than nesting, that were
@@ -123,6 +128,7 @@ func Parse(ctx context.Context, src []byte, opt Options) (*Doc, error) {
 		clones:   len(src)/4 + 4096,
 		xhtml:    opt.XHTML,
 	}
+	b.lx.Given = opt.Given
 	if b.maxDepth <= 0 {
 		b.maxDepth = DefaultMaxDepth
 	}
@@ -148,7 +154,7 @@ func Parse(ctx context.Context, src []byte, opt Options) (*Doc, error) {
 	}
 	b.lastEnd = len(src)
 	b.popTo(1)
-	return &Doc{Root: b.root, Limited: b.limited, Flattened: b.flat, Caps: b.caps, Replaced: b.lx.Replaced, b: b}, nil
+	return &Doc{Root: b.root, Limited: b.limited, Flattened: b.flat, Caps: b.caps, Replaced: b.lx.Replaced, Cut: b.lx.Cut, b: b}, nil
 }
 
 func (b *builder) top() *entry { return &b.stack[len(b.stack)-1] }

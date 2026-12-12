@@ -12,6 +12,7 @@ package lexer
 
 import (
 	"bytes"
+	"sort"
 	"strings"
 	"sync"
 	"unicode/utf8"
@@ -87,6 +88,25 @@ type Lexer struct {
 	// Replaced counts the character references to no character (&#0;, a
 	// surrogate, a number past U+10FFFF) read as U+FFFD.
 	Replaced int
+	// Given, when set, is what the input holds apart; Cut reports that
+	// Given.Take refused a value, where the input was read as ending.
+	Given *Given
+	Cut   bool
+}
+
+// Given is what an input holds apart (the HTML a Markdown text becomes:
+// md.HTML.Values). At each of Marks, in order, the input holds one byte
+// that stands for Value(at). An attribute value that is such a byte is
+// replaced by its reader; text that holds one (that of an element whose
+// content HTML reads as text, not markup, left open before it) is read
+// here with the value written in, as the input written in full has it:
+// escaped, and in RCDATA as its references decode. Take is asked for the
+// bytes each value adds; when it refuses, the text ends before the mark,
+// and the input there (Lexer.Cut).
+type Given struct {
+	Marks []int
+	Value func(at int) string
+	Take  func(n int) bool
 }
 
 // New returns a lexer over src, which must be UTF-8 and must not be
@@ -107,6 +127,71 @@ func (l *Lexer) Pos() int { return l.pos }
 
 // Next returns the next token; a token of kind EOF at the end.
 func (l *Lexer) Next() Token {
+	t := l.next()
+	if l.Given != nil && (t.Kind == Text || t.Kind == Comment) {
+		l.fill(&t)
+	}
+	return t
+}
+
+// marksIn returns the index in Given.Marks of the first mark in
+// [from, to), and whether there is one.
+func (l *Lexer) marksIn(from, to int) (int, bool) {
+	m := l.Given.Marks
+	i := sort.SearchInts(m, from)
+	return i, i < len(m) && m[i] < to
+}
+
+// fill writes into t, text or a comment that is a slice of the input,
+// the values for the marks in it, escaped as an attribute value is
+// written (it is read here as it stands).
+func (l *Lexer) fill(t *Token) {
+	if t.Data == "" {
+		return
+	}
+	off := int(uintptr(unsafe.Pointer(unsafe.StringData(t.Data))) - uintptr(unsafe.Pointer(unsafe.StringData(l.str))))
+	if off < 0 || off+len(t.Data) > len(l.str) || unsafe.StringData(l.str[off:]) != unsafe.StringData(t.Data) {
+		return // decoded, not a slice: RCDATA fills as it decodes
+	}
+	end := off + len(t.Data)
+	i, ok := l.marksIn(off, end)
+	if !ok {
+		return
+	}
+	var b []byte
+	last := off
+	for m := l.Given.Marks; i < len(m) && m[i] < end; i++ {
+		at := m[i]
+		b = append(b, l.str[last:at]...)
+		last = at + 1
+		v := escapeValue(l.Given.Value(at))
+		if !l.Given.Take(len(v)) {
+			t.Data, t.End = string(b), at
+			l.cutHere()
+			return
+		}
+		b = append(b, v...)
+	}
+	b = append(b, l.str[last:end]...)
+	t.Data = string(b)
+}
+
+// cutHere ends the input where a value was refused.
+func (l *Lexer) cutHere() {
+	l.Cut = true
+	l.pos = len(l.src)
+	l.raw = Data
+}
+
+// escapeValue is v as an attribute value is written (md's renderer).
+func escapeValue(v string) string {
+	if !strings.ContainsAny(v, "&<>\"") {
+		return v
+	}
+	return strings.NewReplacer("&", "&amp;", "<", "&lt;", ">", "&gt;", `"`, "&quot;").Replace(v)
+}
+
+func (l *Lexer) next() Token {
 	if l.pos >= len(l.src) {
 		return Token{Kind: EOF, Start: len(l.src), End: len(l.src)}
 	}
@@ -479,7 +564,30 @@ func (l *Lexer) rawText(refs bool) Token {
 	if refs {
 		l.sb = l.sb[:0]
 		l.pos = start
+		mi, marked := -1, false
+		if l.Given != nil {
+			mi, marked = l.marksIn(start, end)
+		}
 		for l.pos < end {
+			if marked {
+				m := l.Given.Marks
+				for mi < len(m) && m[mi] < l.pos {
+					mi++
+				}
+				if mi < len(m) && m[mi] == l.pos {
+					// The value as its escaped form decodes.
+					v := l.Given.Value(l.pos)
+					if !l.Given.Take(len(v)) {
+						t.Data, t.End = string(l.sb), l.pos
+						l.cutHere()
+						return t
+					}
+					l.sb = append(l.sb, v...)
+					l.pos++
+					mi++
+					continue
+				}
+			}
 			if l.src[l.pos] == '&' {
 				l.pos++
 				l.sb = l.charRef(l.sb, false)
